@@ -85,12 +85,13 @@
     }
     .hero-sword-swing {
       transform-origin: 58.5% 53%;
-      animation: hero-sword-swing 360ms ease-in-out;
+      animation: hero-sword-swing 520ms both;
     }
     @keyframes hero-sword-swing {
       0%, 100% { transform: rotate(0); }
-      22% { transform: rotate(-30deg); }
-      55% { transform: rotate(28deg); }
+      25% { transform: rotate(-65deg); animation-timing-function: cubic-bezier(.65, .01, .95, .3); }
+      44% { transform: rotate(58deg); animation-timing-function: ease-out; }
+      68% { transform: rotate(38deg); }
     }
 
     /* 走路動畫 */
@@ -112,6 +113,80 @@
     }
     .animate-idle {
       animation: idle-float 2s infinite ease-in-out;
+    }
+
+    .battle-field { height: 300px; }
+    .battle-coordinates { position: absolute; inset: 0; }
+    .battle-sprite { width: 192px; height: 192px; }
+
+    @media (max-width: 639px) {
+      .battle-field { height: clamp(190px, 33svh, 250px); }
+      .battle-coordinates { inset: 28px 44px 24px; }
+      .battle-sprite {
+        width: clamp(92px, 29vw, 130px);
+        height: clamp(92px, 29vw, 130px);
+      }
+    }
+
+    .sword-effects { position: absolute; inset: 0; z-index: 2; }
+    .sword-trail {
+      position: absolute;
+      left: 58.5%;
+      top: 53%;
+      width: 105%;
+      aspect-ratio: 1;
+      translate: -50% -50%;
+      opacity: 0;
+      filter: drop-shadow(0 0 7px #22d3ee);
+      animation: sword-trail 380ms 130ms ease-out both;
+    }
+    .sword-trail::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: conic-gradient(from 20deg, transparent 5%, #38bdf866 11%, #67e8f9 19%, #fff 26%, #e0f2fe 31%, transparent 37%);
+      mask-image: radial-gradient(circle closest-side, transparent 67%, #000 80%, #000 95%, transparent 100%);
+    }
+    .sword-trail-inner {
+      scale: .76;
+      animation-delay: 152ms;
+      filter: drop-shadow(0 0 5px #a78bfa);
+    }
+    @keyframes sword-trail {
+      0% { opacity: 0; transform: rotate(-40deg) scale(.84); }
+      20% { opacity: 1; }
+      100% { opacity: 0; transform: rotate(46deg) scale(1.16); }
+    }
+    .sword-flash,
+    .sword-spark { position: absolute; left: 90%; top: 55%; opacity: 0; }
+    .sword-flash {
+      width: 42%;
+      aspect-ratio: 1;
+      translate: -50% -50%;
+      background: radial-gradient(circle, #fff, #cffafe 12%, #22d3ee99 32%, transparent 68%);
+      animation: sword-flash 260ms 175ms ease-out both;
+    }
+    @keyframes sword-flash {
+      0% { opacity: 0; scale: .25; }
+      20% { opacity: 1; }
+      100% { opacity: 0; scale: 1.4; }
+    }
+    .sword-spark {
+      width: 13%;
+      height: 2px;
+      transform-origin: left;
+      background: linear-gradient(90deg, white, #7dd3fc 48%, transparent);
+      filter: drop-shadow(0 0 3px #22d3ee);
+      animation: sword-spark 340ms var(--spark-delay) ease-out both;
+    }
+    @keyframes sword-spark {
+      0% { opacity: 0; transform: rotate(var(--spark-angle)) scaleX(.3); }
+      23% { opacity: 1; }
+      100% { opacity: 0; transform: rotate(var(--spark-angle)) translateX(var(--spark-distance)); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .sword-effects { display: none; }
     }
   </style>
 </head>
@@ -209,6 +284,11 @@
     const DEMON_MAX_HP = 100;
     const GAME_WIDTH = 800;
     const GAME_HEIGHT = 300;
+    const SWORD_SPARK_ANGLES = [-66, -47, -30, -14, 3, 19, 37, 58];
+    const battlePosition = ({ x, y }) => ({
+      left: `${x / GAME_WIDTH * 100}%`,
+      top: `${y / GAME_HEIGHT * 100}%`
+    });
     const DEMON_ATTACK_INTERVAL = 2000; 
     const HERO_GROUND_Y = 220; 
 
@@ -230,6 +310,7 @@
       const [isMoving, setIsMoving] = useState(false);
       const [facingRight, setFacingRight] = useState(true);
 
+      const battleCoordinatesRef = useRef(null);
       const heroTarget = useRef({ x: 100, y: HERO_GROUND_Y });
       const demonTarget = useRef({ x: 700, y: 150 });
       const keysPressed = useRef({});
@@ -509,9 +590,9 @@
 
       const handleBattleAreaClick = (e) => {
         if (gameState !== 'playing') return;
-        const rect = e.currentTarget.getBoundingClientRect();
-        const x = e.clientX - rect.left;
-        const y = e.clientY - rect.top;
+        const rect = battleCoordinatesRef.current.getBoundingClientRect();
+        const x = (e.clientX - rect.left) / rect.width * GAME_WIDTH;
+        const y = (e.clientY - rect.top) / rect.height * GAME_HEIGHT;
         heroTarget.current = { x, y };
       };
 
@@ -547,12 +628,12 @@
       const renderBattleArea = () => (
         <div className="w-full mb-4">
           <div className="flex justify-between text-xs text-gray-400 px-2 mb-1">
-            <div className="flex items-center"><Move className="w-3 h-3 mr-1"/> 控制：WASD / 方向鍵移動</div>
+            <div className="flex items-center"><Move className="w-3 h-3 mr-1"/> 點擊場地或用方向鍵移動</div>
             <div>小心惡魔的衝撞與火球！</div>
           </div>
           
           <div 
-            className="relative w-full h-[300px] rounded-lg overflow-hidden border-4 border-slate-700 shadow-2xl cursor-crosshair active:cursor-grabbing group bg-slate-900"
+            className="battle-field relative w-full rounded-lg overflow-hidden border-4 border-slate-700 shadow-2xl cursor-crosshair active:cursor-grabbing group bg-slate-900"
             onClick={handleBattleAreaClick}
           >
             {/* 背景層 */}
@@ -580,107 +661,120 @@
                 <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_30%,rgba(0,0,0,0.8)_100%)] pointer-events-none z-10"></div>
             </div>
 
-            {/* 英雄 (加大版 w-48) */}
-            <div 
-              className={`absolute flex flex-col items-center z-20 pointer-events-none transition-transform duration-75 ${feedback === 'damage' ? 'hero-damage' : ''}`}
-              style={{ 
-                left: heroPos.x, 
-                top: heroPos.y,
-                transform: `translate(-50%, -50%) scale(${feedback === 'wrong' ? 1.2 : 1})`
-              }}
-            >
-              <div className={`${feedback === 'wrong' || heroHP < 30 ? 'animate-pulse' : ''} ${feedback === 'damage' ? 'text-red-500' : ''}`}>
-                <div className="relative flex justify-center items-end h-48">
-                  <div className="absolute bottom-4 w-28 h-8 bg-black/60 blur-md rounded-[100%] transform scale-y-50 shadow-[0_0_15px_rgba(0,0,0,0.8)]"></div>
+            <div ref={battleCoordinatesRef} className="battle-coordinates pointer-events-none">
+              {/* 英雄 */}
+              <div 
+                className={`absolute flex flex-col items-center z-20 pointer-events-none transition-transform duration-75`}
+                style={{ 
+                  ...battlePosition(heroPos),
+                  transform: `translate(-50%, -50%) scale(${feedback === 'wrong' ? 1.2 : 1})`
+                }}
+              >
+                <div className={`${feedback === 'wrong' || heroHP < 30 ? 'animate-pulse' : ''} ${feedback === 'damage' ? 'hero-damage' : ''}`}>
+                  <div className="battle-sprite relative flex justify-center items-end">
+                    <div className="absolute bottom-4 w-3/5 h-8 bg-black/60 blur-md rounded-[100%] transform scale-y-50 shadow-[0_0_15px_rgba(0,0,0,0.8)]"></div>
                   
-                  <div className={`${isMoving ? 'animate-walk' : 'animate-idle'} transition-transform duration-150`}>
-                    <div
-                      className="relative w-48 h-48 drop-shadow-[0_0_10px_rgba(59,130,246,0.3)] brightness-90 contrast-110"
-                      style={{ transform: facingRight ? 'scaleX(1)' : 'scaleX(-1)' }}
-                    >
-                      <CharacterImage
-                        src="./hero.png"
-                        fallbackSrc={HERO_FALLBACK}
-                        alt="Hero"
-                        className="hero-sword-body block w-full h-full object-contain"
-                      />
+                    <div className={`w-full h-full ${isMoving ? 'animate-walk' : 'animate-idle'} transition-transform duration-150`}>
                       <div
-                        key={swordSwingCount}
-                        className={`absolute inset-0 ${swordSwingCount > 0 ? 'hero-sword-swing' : ''}`}
-                        aria-hidden="true"
+                        className="relative w-full h-full drop-shadow-[0_0_10px_rgba(59,130,246,0.3)] brightness-90 contrast-110"
+                        style={{ transform: facingRight ? 'scaleX(1)' : 'scaleX(-1)' }}
                       >
                         <CharacterImage
                           src="./hero.png"
                           fallbackSrc={HERO_FALLBACK}
-                          alt=""
-                          className="hero-sword-blade block w-full h-full object-contain"
+                          alt="Hero"
+                          className="hero-sword-body block w-full h-full object-contain"
                         />
+                        <div
+                          key={swordSwingCount}
+                          className={`absolute inset-0 ${swordSwingCount > 0 ? 'hero-sword-swing' : ''}`}
+                          aria-hidden="true"
+                        >
+                          <CharacterImage
+                            src="./hero.png"
+                            fallbackSrc={HERO_FALLBACK}
+                            alt=""
+                            className="hero-sword-blade block w-full h-full object-contain"
+                          />
+                        </div>
+                        {swordSwingCount > 0 && (
+                          <div key={`effects-${swordSwingCount}`} className="sword-effects" aria-hidden="true">
+                            <div className="sword-trail"></div>
+                            <div className="sword-trail sword-trail-inner"></div>
+                            <div className="sword-flash"></div>
+                            {SWORD_SPARK_ANGLES.map((angle, index) => (
+                              <i key={angle} className="sword-spark" style={{
+                                '--spark-angle': `${angle}deg`,
+                                '--spark-distance': `${22 + (index % 3) * 9}px`,
+                                '--spark-delay': `${175 + (index % 3) * 16}ms`
+                              }} />
+                            ))}
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>
                 </div>
+                <div className="mt-[-20px] relative z-20 bg-slate-900/90 backdrop-blur-sm px-2 py-0.5 rounded text-white text-[10px] font-bold border border-blue-500/50 text-center shadow-lg">YOU</div>
               </div>
-              <div className="mt-[-20px] relative z-20 bg-slate-900/90 backdrop-blur-sm px-2 py-0.5 rounded text-white text-[10px] font-bold border border-blue-500/50 text-center shadow-lg">YOU</div>
-            </div>
 
-            {/* 惡魔 (加大版 w-48) */}
-            <div 
-              className="absolute flex flex-col items-center z-20 pointer-events-none transition-transform duration-100 ease-linear"
-              style={{ 
-                left: demonPos.x, 
-                top: demonPos.y,
-                transform: `translate(-50%, -50%) scale(${feedback === 'correct' ? 0.9 : 1})`
-              }}
-            >
-              <div className={`${feedback === 'correct' ? 'opacity-80' : ''}`}>
-                <div className="relative flex justify-center items-end h-48">
-                   <div className="absolute bottom-4 w-28 h-8 bg-black/60 blur-md rounded-[100%] transform scale-y-50 shadow-[0_0_15px_rgba(0,0,0,0.8)]"></div>
-                   <div className="absolute bottom-6 w-32 h-10 bg-red-900/20 blur-xl rounded-full"></div>
-                  <div className="animate-idle">
-                    <CharacterImage 
-                        src="./devil.png" 
-                        fallbackSrc={DEMON_FALLBACK}
-                        alt="Demon"
-                        className="relative w-48 h-48 object-contain drop-shadow-[0_0_15px_rgba(239,68,68,0.2)] brightness-90 contrast-110"
-                    />
-                  </div>
-                </div>
-              </div>
-              <div className="mt-[-20px] relative z-20 bg-slate-900/90 backdrop-blur-sm px-2 py-0.5 rounded text-white text-[10px] font-bold border border-red-500/50 text-center shadow-lg">DEMON</div>
-            </div>
-
-            {/* 投射物 */}
-            {projectiles.map(p => (
-              <div
-                key={p.id}
-                className="absolute flex items-center justify-center pointer-events-none z-30"
+              {/* 惡魔 */}
+              <div 
+                className="absolute flex flex-col items-center z-20 pointer-events-none transition-transform duration-100 ease-linear"
                 style={{ 
-                  left: p.x,
-                  top: p.y,
-                  transform: 'translate(-50%, -50%)'
+                  ...battlePosition(demonPos),
+                  transform: `translate(-50%, -50%) scale(${feedback === 'correct' ? 0.9 : 1})`
                 }}
               >
-                {p.type === 'hero' ? (
-                  <div className="relative mix-blend-screen">
-                    <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-16 bg-blue-600/30 rounded-full blur-xl"></div>
-                    <div className="relative w-8 h-8 bg-gradient-to-r from-cyan-400 to-blue-600 rounded-full shadow-[0_0_20px_5px_rgba(34,211,238,0.5)] border-2 border-white/80"></div>
+                <div className={`${feedback === 'correct' ? 'opacity-80' : ''}`}>
+                  <div className="battle-sprite relative flex justify-center items-end">
+                     <div className="absolute bottom-4 w-3/5 h-8 bg-black/60 blur-md rounded-[100%] transform scale-y-50 shadow-[0_0_15px_rgba(0,0,0,0.8)]"></div>
+                     <div className="absolute bottom-6 w-2/3 h-10 bg-red-900/20 blur-xl rounded-full"></div>
+                    <div className="w-full h-full animate-idle">
+                      <CharacterImage 
+                          src="./devil.png" 
+                          fallbackSrc={DEMON_FALLBACK}
+                          alt="Demon"
+                          className="relative w-full h-full object-contain drop-shadow-[0_0_15px_rgba(239,68,68,0.2)] brightness-90 contrast-110"
+                      />
+                    </div>
                   </div>
-                ) : (
-                  p.variant === 'lightning' ? (
+                </div>
+                <div className="mt-[-20px] relative z-20 bg-slate-900/90 backdrop-blur-sm px-2 py-0.5 rounded text-white text-[10px] font-bold border border-red-500/50 text-center shadow-lg">DEMON</div>
+              </div>
+
+              {/* 投射物 */}
+              {projectiles.map(p => (
+                <div
+                  key={p.id}
+                  className="absolute flex items-center justify-center pointer-events-none z-30"
+                  style={{ 
+                    ...battlePosition(p),
+                    transform: 'translate(-50%, -50%)'
+                  }}
+                >
+                  {p.type === 'hero' ? (
                     <div className="relative mix-blend-screen">
-                      <svg width="60" height="30" viewBox="0 0 60 30" className="filter drop-shadow-[0_0_10px_rgba(234,179,8,0.8)]">
-                        <path d="M60 10 L40 0 L45 12 L0 15 L20 30 L15 18 Z" fill="#FACC15" stroke="#FEF08A" strokeWidth="2" />
-                      </svg>
+                      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-16 bg-blue-600/30 rounded-full blur-xl"></div>
+                      <div className="relative w-8 h-8 bg-gradient-to-r from-cyan-400 to-blue-600 rounded-full shadow-[0_0_20px_5px_rgba(34,211,238,0.5)] border-2 border-white/80"></div>
                     </div>
                   ) : (
-                    <div className="relative mix-blend-screen">
-                      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-16 bg-red-600/30 rounded-full blur-xl"></div>
-                      <div className="relative w-8 h-8 bg-gradient-to-r from-orange-500 to-red-700 rounded-full shadow-[0_0_20px_5px_rgba(239,68,68,0.5)] border-2 border-orange-200/80"></div>
-                    </div>
-                  )
-                )}
-              </div>
-            ))}
+                    p.variant === 'lightning' ? (
+                      <div className="relative mix-blend-screen">
+                        <svg width="60" height="30" viewBox="0 0 60 30" className="filter drop-shadow-[0_0_10px_rgba(234,179,8,0.8)]">
+                          <path d="M60 10 L40 0 L45 12 L0 15 L20 30 L15 18 Z" fill="#FACC15" stroke="#FEF08A" strokeWidth="2" />
+                        </svg>
+                      </div>
+                    ) : (
+                      <div className="relative mix-blend-screen">
+                        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-16 bg-red-600/30 rounded-full blur-xl"></div>
+                        <div className="relative w-8 h-8 bg-gradient-to-r from-orange-500 to-red-700 rounded-full shadow-[0_0_20px_5px_rgba(239,68,68,0.5)] border-2 border-orange-200/80"></div>
+                      </div>
+                    )
+                  )}
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       );
@@ -691,28 +785,28 @@
         const parts = q.q.split(/(\(.*?\))/);
 
         return (
-          <div className="bg-slate-800 p-6 rounded-lg shadow-2xl border border-slate-600 w-full max-w-2xl text-white">
-            <div className="flex justify-between items-center mb-4 border-b border-slate-600 pb-2">
+          <div className="bg-slate-800 p-3 sm:p-6 rounded-lg shadow-2xl border border-slate-600 w-full max-w-2xl text-white">
+            <div className="flex justify-between items-center gap-2 mb-2 sm:mb-4 border-b border-slate-600 pb-2">
               <span className="text-gray-400 font-semibold">題目 {currentQIndex + 1} / {questions.length}</span>
               <span className="bg-blue-900 text-blue-200 text-xs px-2 py-1 rounded-full font-bold border border-blue-700">
                 {q.a.includes('Did') ? '一般過去式 (Simple Past)' : '過去進行式 (Past Continuous)'}
               </span>
             </div>
             
-            <h2 className="text-xl md:text-2xl font-bold text-gray-100 mb-6 leading-relaxed">
+            <h2 className="text-xl md:text-2xl font-bold text-gray-100 mb-3 sm:mb-6 leading-snug">
               {parts.map((part, index) => 
                 part.startsWith('(') ? <span key={index} className="text-blue-400 mx-1">{part}</span> : part
               )}
             </h2>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2 sm:gap-3">
               {shuffledOptions.map((opt, idx) => (
                 <button
                   key={idx}
-                  disabled={feedback !== null}
+                  disabled={feedback !== null || selectedAns !== null}
                   onClick={() => handleAnswer(opt)}
                   className={`
-                    p-4 rounded-lg text-lg font-semibold transition-all transform hover:scale-105 active:scale-95
+                    px-3 py-2.5 sm:p-4 rounded-lg text-base sm:text-lg font-semibold transition-all transform hover:scale-105 active:scale-95
                     ${feedback === null 
                       ? 'bg-slate-700 hover:bg-slate-600 text-gray-200 border-2 border-slate-600 hover:border-blue-500' 
                       : (feedback === 'correct' && opt === q.a)
@@ -743,8 +837,8 @@
       };
 
       return (
-        <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center p-4 font-sans text-slate-200">
-          <h1 className="text-3xl md:text-4xl font-extrabold text-white mb-6 drop-shadow-[0_0_15px_rgba(59,130,246,0.5)] tracking-wider">
+        <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center p-2 sm:p-4 font-sans text-slate-200">
+          <h1 className="text-2xl md:text-4xl font-extrabold text-white mb-2 sm:mb-6 drop-shadow-[0_0_15px_rgba(59,130,246,0.5)] tracking-wider">
             <span className="text-blue-500">英雄</span> 對戰 <span className="text-red-600">惡魔</span> 
             <span className="text-sm block md:inline md:ml-4 text-slate-400 font-normal">英文文法大考驗</span>
           </h1>
