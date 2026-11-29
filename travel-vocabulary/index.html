@@ -1,0 +1,1417 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>英雄對戰惡魔</title>
+  <link rel="preload" as="image" href="../hero-game.png" fetchpriority="high">
+  <link rel="preload" as="image" href="../devil-game.png" fetchpriority="high">
+  
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- 載入 React 和 Babel -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <style>
+    /* 自定義動畫 */
+    @keyframes spin-slow {
+      from { transform: translate(-50%, -50%) rotate(0deg); }
+      to { transform: translate(-50%, -50%) rotate(360deg); }
+    }
+    .animate-spin-slow {
+      animation: spin-slow 3s linear infinite;
+    }
+    @keyframes fade-in-up {
+      from { opacity: 0; transform: translateY(20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in-up {
+      animation: fade-in-up 0.5s ease-out;
+    }
+    @keyframes bounce-in {
+      0% { transform: scale(0.3); opacity: 0; }
+      50% { transform: scale(1.05); opacity: 1; }
+      70% { transform: scale(0.9); }
+      100% { transform: scale(1); }
+    }
+    .animate-bounce-in {
+      animation: bounce-in 0.6s cubic-bezier(0.215, 0.610, 0.355, 1.000) both;
+    }
+    
+    /* 蝙蝠飛行動畫 */
+    @keyframes bat-fly-path {
+      0% { left: -100px; transform: translateY(0) scale(0.8); opacity: 0; }
+      10% { opacity: 1; }
+      50% { transform: translateY(40px) scale(1); }
+      90% { opacity: 1; }
+      100% { left: 100%; transform: translateY(-20px) scale(0.8); opacity: 0; }
+    }
+    .animate-bat {
+      position: absolute;
+      animation: bat-fly-path 8s linear infinite;
+    }
+
+    /* 錯誤訊息樣式 */
+    #error-display {
+      display: none;
+      position: fixed;
+      top: 0; left: 0; width: 100%; height: 100%;
+      background: #1e1e1e; color: #ff6b6b;
+      padding: 20px; z-index: 9999;
+      font-family: monospace;
+      white-space: pre-wrap;
+    }
+    
+    /* 受傷閃光震動動畫 */
+    @keyframes flash-shake {
+      0% { transform: translate(0, 0); filter: brightness(1); }
+      10% { transform: translate(-5px, 0); filter: brightness(5) sepia(1) hue-rotate(-50deg) saturate(5); } /* 高亮紅光 */
+      25% { transform: translate(5px, 0); filter: brightness(2); }
+      40% { transform: translate(-5px, 0); filter: brightness(5) sepia(1) hue-rotate(-50deg) saturate(5); }
+      50% { transform: translate(5px, 0); filter: brightness(1.5); }
+      100% { transform: translate(0, 0); filter: brightness(1); }
+    }
+    .hero-damage {
+      animation: flash-shake 0.5s cubic-bezier(.36,.07,.19,.97) both;
+    }
+
+    /* 從英雄圖像分出握把右側的刀身，讓刀身繞握把旋轉。 */
+    .hero-sword-body {
+      clip-path: polygon(0 0, 58.5% 0, 58.5% 100%, 0 100%);
+    }
+    .hero-sword-blade {
+      clip-path: inset(0 0 0 58.5%);
+    }
+    .hero-sword-swing {
+      transform-origin: 58.5% 53%;
+      animation: hero-sword-swing 520ms both;
+    }
+    @keyframes hero-sword-swing {
+      0%, 100% { transform: rotate(0); }
+      29% { transform: rotate(calc(var(--strike-angle) - 62deg)) scaleX(.92); animation-timing-function: cubic-bezier(.75, .03, .98, .34); }
+      44% { transform: rotate(calc(var(--strike-angle) + 14deg)) scaleX(1.23); animation-timing-function: ease-out; }
+      60% { transform: rotate(calc(var(--strike-angle) + 44deg)); }
+      75% { transform: rotate(calc(var(--strike-angle) + 25deg)); }
+    }
+
+    /* 走路動畫 */
+    @keyframes walk-bounce {
+      0% { transform: translateY(0) rotate(0deg); }
+      25% { transform: translateY(-6px) rotate(-3deg); }
+      50% { transform: translateY(0) rotate(0deg); }
+      75% { transform: translateY(-6px) rotate(3deg); }
+      100% { transform: translateY(0) rotate(0deg); }
+    }
+    .animate-walk {
+      animation: walk-bounce 0.5s infinite linear;
+    }
+
+    /* 待機懸浮動畫 */
+    @keyframes idle-float {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-8px); }
+    }
+    .animate-idle {
+      animation: idle-float 2s infinite ease-in-out;
+    }
+
+    .battle-field { height: 360px; touch-action: none; }
+    .battle-backdrop { position: absolute; inset: 0; }
+    .battle-ridge {
+      position: absolute;
+      inset: 33% 0 26%;
+      background-image: conic-gradient(from 150deg at 50% 0%, #30234f 0deg 60deg, transparent 60deg);
+      background-size: 320px 100%;
+      background-position: var(--ridge-scroll) bottom;
+    }
+    .battle-ground {
+      position: absolute;
+      inset: 73% 0 0;
+      background-image: linear-gradient(112deg, transparent 0 40%, #937aaf80 41% 43%, transparent 44%), linear-gradient(#39294b, #130d21);
+      background-size: 144px 100%, 100% 100%;
+      background-position: var(--ground-scroll) 0, 0 0;
+      border-top: 2px solid #77548399;
+    }
+    .battle-coordinates { position: absolute; inset: 0; }
+    .battle-sprite { width: 192px; height: 192px; }
+
+    @media (max-width: 639px) {
+      .battle-field { height: clamp(310px, 53svh, 470px); }
+      .battle-coordinates { inset: 38px 63px 36px; }
+      .battle-sprite {
+        width: clamp(112px, 35vw, 170px);
+        height: clamp(112px, 35vw, 170px);
+      }
+    }
+
+    .hero-strike {
+      transform-origin: 50% 75%;
+      animation: hero-strike 520ms both;
+    }
+    @keyframes hero-strike {
+      0%, 100% { transform: none; }
+      29% { transform: translateX(-8%) rotate(-9deg); animation-timing-function: cubic-bezier(.8, .02, .98, .4); }
+      44% { transform: translateX(14%) rotate(9deg) scale(1.08, .95); }
+      60% { transform: translateX(9%) rotate(5deg); }
+    }
+    .sword-effects {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      transform-origin: 58.5% 53%;
+      transform: rotate(var(--strike-angle));
+    }
+    .sword-shockwave {
+      position: absolute;
+      left: 88%;
+      top: 51%;
+      width: 75%;
+      aspect-ratio: 1;
+      border: 2px solid #a5f3fc;
+      border-radius: 50%;
+      box-shadow: 0 0 12px #38bdf8, inset 0 0 10px #a78bfa;
+      opacity: 0;
+      animation: sword-shockwave 330ms 190ms ease-out both;
+    }
+    @keyframes sword-shockwave {
+      0% { opacity: 0; transform: translate(-50%, -50%) scale(.2) rotateY(48deg); }
+      18% { opacity: .9; }
+      100% { opacity: 0; transform: translate(-50%, -50%) scale(1.4) rotateY(48deg); }
+    }
+    .sword-trail {
+      position: absolute;
+      left: 58.5%;
+      top: 53%;
+      width: 136%;
+      aspect-ratio: 1;
+      translate: -50% -50%;
+      opacity: 0;
+      filter: drop-shadow(0 0 7px #22d3ee);
+      animation: sword-trail 380ms 153ms ease-out both;
+    }
+    .sword-trail::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: conic-gradient(from 20deg, transparent 5%, #38bdf866 11%, #67e8f9 19%, #fff 26%, #e0f2fe 31%, transparent 37%);
+      mask-image: radial-gradient(circle closest-side, transparent 67%, #000 80%, #000 95%, transparent 100%);
+    }
+    .sword-trail-inner {
+      scale: .76;
+      animation-delay: 152ms;
+      filter: drop-shadow(0 0 5px #a78bfa);
+    }
+    @keyframes sword-trail {
+      0% { opacity: 0; transform: rotate(-40deg) scale(.84); }
+      20% { opacity: 1; }
+      100% { opacity: 0; transform: rotate(46deg) scale(1.16); }
+    }
+    .sword-flash,
+    .sword-spark { position: absolute; left: 90%; top: 55%; opacity: 0; }
+    .sword-flash {
+      width: 42%;
+      aspect-ratio: 1;
+      translate: -50% -50%;
+      background: radial-gradient(circle, #fff, #cffafe 12%, #22d3ee99 32%, transparent 68%);
+      animation: sword-flash 260ms 175ms ease-out both;
+    }
+    @keyframes sword-flash {
+      0% { opacity: 0; scale: .25; }
+      20% { opacity: 1; }
+      100% { opacity: 0; scale: 1.4; }
+    }
+    .sword-spark {
+      width: 13%;
+      height: 2px;
+      transform-origin: left;
+      background: linear-gradient(90deg, white, #7dd3fc 48%, transparent);
+      filter: drop-shadow(0 0 3px #22d3ee);
+      animation: sword-spark 340ms var(--spark-delay) ease-out both;
+    }
+    @keyframes sword-spark {
+      0% { opacity: 0; transform: rotate(var(--spark-angle)) scaleX(.3); }
+      23% { opacity: 1; }
+      100% { opacity: 0; transform: rotate(var(--spark-angle)) translateX(var(--spark-distance)); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .sword-effects { display: none; }
+      .hero-strike { animation: none; }
+    }
+    .demon-combat-effect {
+      position: absolute;
+      z-index: 25;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      width: clamp(58px, 18vw, 106px);
+      aspect-ratio: 1;
+      transform: translate(-50%, -50%);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 800;
+      text-shadow: 0 1px 4px #090314;
+      white-space: nowrap;
+      animation: demon-combat-effect 480ms ease-out both;
+    }
+    .demon-teleport {
+      border: 3px solid #e9d5ff;
+      box-shadow: 0 0 15px #a855f7, inset 0 0 18px #c084fc;
+    }
+    .demon-hit {
+      background: radial-gradient(circle, #fff9 0%, #fb923c99 28%, transparent 67%);
+    }
+    @keyframes demon-combat-effect {
+      0% { opacity: .95; transform: translate(-50%, -50%) scale(.72); }
+      100% { opacity: 0; transform: translate(-50%, -66%) scale(1.35); }
+    }
+    .demon-appearance {
+      border: 2px solid #f5d0fe;
+      box-shadow: 0 0 18px #a855f7;
+      animation-duration: 280ms;
+    }
+    .demon-shot {
+      position: relative;
+    }
+    .demon-shot::before {
+      content: "";
+      position: absolute;
+      left: 55%;
+      top: 50%;
+      width: 64px;
+      height: 5px;
+      transform: translateY(-50%);
+      background: linear-gradient(90deg, #fff1ac, #fb4e22ad, transparent);
+      filter: drop-shadow(0 0 5px #fb923c);
+      animation: demon-shot-trail 110ms ease-in-out infinite alternate;
+    }
+    @keyframes demon-shot-trail {
+      from { opacity: .48; scale: .72 1; }
+      to { opacity: 1; scale: 1 1; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .demon-shot::before { animation: none; }
+    }
+    .battle-pickup {
+      z-index: 28;
+      position: absolute;
+      display: grid;
+      place-items: center;
+      width: 52px;
+      height: 52px;
+      transform: translate(-50%, -50%);
+      animation: pickup-float 1.3s ease-in-out infinite alternate;
+    }
+    @keyframes pickup-float {
+      to { transform: translate(-50%, calc(-50% - 7px)); }
+    }
+    .pickup-heal {
+      filter: drop-shadow(0 0 9px #4ade80);
+    }
+    .pickup-star {
+      width: 36px;
+      height: 36px;
+      clip-path: polygon(50% 2%, 64% 33%, 98% 38%, 73% 62%, 79% 96%, 50% 80%, 21% 96%, 27% 62%, 2% 38%, 36% 33%);
+      background: linear-gradient(150deg, #fff 8%, #d9f99d 35%, #facc15 57%, #16a34a 99%);
+    }
+    .pickup-dragon {
+      filter: drop-shadow(0 0 10px #c084fc) drop-shadow(0 0 4px #f5d0fe);
+    }
+    .pickup-dragon-sword {
+      position: relative;
+      display: block;
+      width: 28px;
+      height: 56px;
+      transform: rotate(32deg);
+    }
+    .dragon-sword-blade, .dragon-sword-guard, .dragon-sword-grip { position: absolute; display: block; }
+    .dragon-sword-blade {
+      inset: 0 6px 14px;
+      clip-path: polygon(50% 0, 90% 24%, 76% 67%, 98% 84%, 64% 94%, 66% 100%, 33% 100%, 34% 88%, 7% 77%, 22% 46%);
+      background: linear-gradient(90deg, #581c87, #a855f7 45%, #f5e8ff 50%, #e879f9 59%, #6d28d9);
+      box-shadow: inset 0 0 8px #f5d0fe;
+    }
+    .dragon-sword-guard {
+      inset: 35px 0 9px;
+      clip-path: polygon(0 5%, 29% 32%, 50% 43%, 72% 29%, 100% 0, 86% 76%, 57% 100%, 40% 100%, 11% 68%);
+      background: linear-gradient(#fde68a, #f59e0b 45%, #7c2d12 90%);
+    }
+    .dragon-sword-grip {
+      inset: 45px 10px 0;
+      border: 1px solid #fbbf24;
+      border-radius: 2px 2px 5px 5px;
+      background: repeating-linear-gradient(130deg, #312047 0 2px, #cd8aff 3px 4px);
+    }
+    .dragon-wave {
+      width: 80px;
+      height: 42px;
+      border-radius: 50%;
+      background: radial-gradient(ellipse, #fff 0%, #e9d5ff 15%, #c084fc 33%, #9333ea 53%, transparent 72%);
+      filter: drop-shadow(0 0 10px #c084fc) drop-shadow(0 0 18px #9333ea);
+      animation: dragon-wave 180ms ease-in-out infinite alternate;
+    }
+    .dragon-wave::after {
+      content: "";
+      position: absolute;
+      inset: 4px 8px;
+      border: 2px solid #f5d0fe;
+      border-radius: 50%;
+      transform: rotate(-26deg);
+    }
+    @keyframes dragon-wave {
+      to { transform: scale(1.18, .82); }
+    }
+    .demon-dragon-hit {
+      background: radial-gradient(circle, #fff 0%, #c084fccc 25%, #7e22ce77 55%, transparent 72%);
+    }
+    .hero-heal-pulse { color: #86efac; background: radial-gradient(circle, #22c55e55, transparent 70%); }
+    @media (prefers-reduced-motion: reduce) {
+      .battle-pickup, .dragon-wave { animation: none; }
+    }
+    .demon-black-flame::before {
+      width: 90px;
+      height: 24px;
+      background: radial-gradient(ellipse at 20% 50%, #58276bad, #30143b7a 40%, transparent 73%);
+      filter: blur(5px);
+    }
+    .black-flame-projectile {
+      position: relative;
+      width: 46px;
+      height: 40px;
+      border-radius: 50%;
+      background: radial-gradient(ellipse at 42% 48%, #0d0712 12%, #25102be0 40%, #53236399 58%, transparent 76%);
+      filter: blur(1.5px);
+    }
+    .black-flame-projectile::after {
+      content: "";
+      position: absolute;
+      inset: -7px -9px;
+      background: radial-gradient(ellipse at 43% 62%, #5524669e 6%, #34163b70 42%, transparent 72%);
+      transform: rotate(-24deg);
+      filter: blur(2px);
+    }
+    .black-flame-aura {
+      position: absolute;
+      pointer-events: none;
+      z-index: 27;
+      width: clamp(74px, 22vw, 134px);
+      height: clamp(66px, 21vw, 132px);
+      transform: translate(-50%, -50%);
+      background: radial-gradient(ellipse at 50% 70%, #22112a82, #53315d38 46%, transparent 71%);
+    }
+    .black-flame-aura i {
+      position: absolute;
+      bottom: 10%;
+      width: 58%;
+      height: 66%;
+      border-radius: 50%;
+      background: radial-gradient(ellipse at 53% 66%, #13091bdb 6%, #351743aa 37%, #6c467b5e 54%, transparent 72%);
+      filter: blur(3px);
+      animation: black-smoke-drift 950ms ease-out infinite;
+    }
+    .black-flame-aura i:nth-child(1) { left: -4%; --smoke-drift: -13px; }
+    .black-flame-aura i:nth-child(2) { left: 24%; bottom: 1%; --smoke-drift: 8px; animation-delay: -570ms; }
+    .black-flame-aura i:nth-child(3) { right: -6%; --smoke-drift: 16px; animation-delay: -320ms; }
+    @keyframes black-smoke-drift {
+      0% { transform: scale(.7); opacity: .42; }
+      34% { opacity: .88; }
+      100% { transform: translate(var(--smoke-drift), -23px) scale(1.35); opacity: 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .black-flame-aura i { animation: none; }
+    }
+  </style>
+</head>
+<body class="bg-slate-900">
+  <!-- 載入中提示 -->
+  <div id="loading" class="fixed inset-0 flex items-center justify-center text-white text-xl">
+    正在召喚英雄與惡魔...
+  </div>
+
+  <!-- 錯誤顯示區 -->
+  <div id="error-display"></div>
+
+  <!-- React 根目錄 -->
+  <div id="root"></div>
+
+  <!-- 全域錯誤攔截 -->
+  <script>
+    window.onerror = function(message, source, lineno, colno, error) {
+      const display = document.getElementById('error-display');
+      const loading = document.getElementById('loading');
+      if (display) {
+        loading.style.display = 'none';
+        display.style.display = 'block';
+        display.innerHTML = `<h1>⚠️ 遊戲發生錯誤</h1><p>${message}</p><p>Line: ${lineno}</p>`;
+      }
+    };
+  </script>
+
+  <script type="text/babel">
+    if (typeof React === 'undefined' || typeof ReactDOM === 'undefined') {
+      throw new Error("React 載入失敗，請檢查網路連線。");
+    }
+
+    const { useState, useEffect, useRef, memo } = React;
+
+    // --- 內建圖示組件 (SVG) ---
+    const Heart = ({className}) => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>;
+    const Play = ({className}) => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polygon points="5 3 19 12 5 21 5 3"/></svg>;
+    const RefreshCw = ({className}) => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>;
+    const Shield = ({className}) => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>;
+    const Swords = ({className}) => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" y1="19" x2="19" y2="13"/><line x1="16" y1="16" x2="20" y2="20"/><line x1="19" y1="21" x2="21" y2="19"/><polyline points="14.5 6.5 18 3 21 3 21 6 17.5 9.5"/><line x1="5" y1="14" x2="9" y2="18"/><line x1="7" y1="17" x2="4" y2="20"/><line x1="3" y1="19" x2="5" y2="21"/></svg>;
+    const Trophy = ({className}) => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>;
+    const Move = ({className}) => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="12" y1="2" x2="12" y2="22"/></svg>;
+    
+    // --- 蝙蝠圖示 ---
+    const Bat = ({className, style}) => (
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50" width="60" height="30" className={className} style={style}>
+        <path d="M50 35 C 30 45, 10 30, 5 15 C 20 20, 30 25, 45 25 C 45 15, 40 5, 50 10 C 60 5, 55 15, 55 25 C 70 25, 80 20, 95 15 C 90 30, 70 45, 50 35 Z" 
+              fill="#4B5563" stroke="#E5E7EB" strokeWidth="2" />
+        <circle cx="45" cy="22" r="2" fill="#EF4444" />
+        <circle cx="55" cy="22" r="2" fill="#EF4444" />
+      </svg>
+    );
+
+    // --- 圖片備援 ---
+    const HERO_FALLBACK = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='45' fill='%2360A5FA' stroke='%233B82F6' stroke-width='5'/%3E%3Ctext x='50' y='60' font-family='Arial' font-size='30' fill='white' text-anchor='middle' font-weight='bold'%3EHERO%3C/text%3E%3C/svg%3E";
+    const DEMON_FALLBACK = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='45' fill='%23EF4444' stroke='%23991B1B' stroke-width='5'/%3E%3Ctext x='50' y='60' font-family='Arial' font-size='24' fill='white' text-anchor='middle' font-weight='bold'%3EDEMON%3C/text%3E%3C/svg%3E";
+
+    // --- 獨立的圖片組件 ---
+    const CharacterImage = memo(({ src, fallbackSrc, alt, className, style }) => {
+      const [imgSrc, setImgSrc] = useState(src);
+      const handleError = () => {
+        if (imgSrc !== fallbackSrc) setImgSrc(fallbackSrc);
+      };
+      return (
+        <img src={imgSrc} alt={alt} className={className} style={style} onError={handleError} />
+      );
+    });
+
+    // --- 題目數據 ---
+    const QUESTION_DATA = [
+      { q: "行銷部門", a: "marketing department", options: ["marketing department", "research and development", "cafeteria", "counter"] },
+      { q: "幾乎不", a: "barely", options: ["barely", "get used to", "in one piece", "make it"] },
+      { q: "研發部門", a: "research and development", options: ["research and development", "marketing department", "cafeteria", "accountant"] },
+      { q: "習慣", a: "get used to", options: ["get used to", "take one’s word", "fit sb in on", "make it"] },
+      { q: "接受某人說法", a: "take one’s word", options: ["take one’s word", "get used to", "fit sb in on", "in one piece"] },
+      { q: "向某人提供", a: "fit sb in on", options: ["fit sb in on", "get used to", "take one’s word", "make it"] },
+      { q: "新手", a: "newbie", options: ["newbie", "accountant", "counter", "confusing"] },
+      { q: "成功", a: "make it", options: ["make it", "in one piece", "get used to", "take one’s word"] },
+      { q: "安然無恙", a: "in one piece", options: ["in one piece", "make it", "get used to", "barely"] },
+      { q: "櫃台", a: "counter", options: ["counter", "tray", "cafeteria", "downstairs"] },
+      { q: "托盤", a: "tray", options: ["tray", "counter", "cafeteria", "downstairs"] },
+      { q: "會計師", a: "accountant", options: ["accountant", "newbie", "marketing department", "research and development"] },
+      { q: "自助餐廳", a: "cafeteria", options: ["cafeteria", "counter", "downstairs", "marketing department"] },
+      { q: "樓下", a: "downstairs", options: ["downstairs", "counter", "cafeteria", "in one piece"] },
+      { q: "令人覺得困惑", a: "confusing", options: ["confusing", "barely", "newbie", "in one piece"] },
+      { q: "訂購", a: "order", options: ["order", "make it", "get used to", "take one’s word"] },
+      { q: "平底鍋", a: "pan", options: ["pan", "tray", "counter", "shelf"] },
+      { q: "在...對面", a: "across from", options: ["across from", "downstairs", "in one piece", "get used to"] },
+      { q: "架子", a: "shelf", options: ["shelf", "tray", "pan", "counter"] },
+      { q: "金髮", a: "blonde", options: ["blonde", "barely", "confusing", "newbie"] },
+      { q: "行李", a: "luggage", options: ["luggage", "passport", "scale", "product"] },
+      { q: "行程表", a: "timetable", options: ["timetable", "presentation", "platform", "pickup point"] },
+      { q: "碼頭", a: "wharf", options: ["wharf", "platform", "pickup point", "counter"] },
+      { q: "渡輪", a: "ferry", options: ["ferry", "flight", "tray", "pan"] },
+      { q: "博覽會", a: "expo", options: ["expo", "presentation", "launch", "cafeteria"] },
+      { q: "居家用品", a: "home goods", options: ["home goods", "luggage", "product", "marketing department"] },
+      { q: "上車地點", a: "pickup point", options: ["pickup point", "wharf", "platform", "counter"] },
+      { q: "離開", a: "leave", options: ["leave", "arrive", "cancel", "delay"] },
+      { q: "免費", a: "free of charge", options: ["free of charge", "across from", "in one piece", "barely"] },
+      { q: "平台", a: "platform", options: ["platform", "wharf", "shelf", "pickup point"] },
+      { q: "取消", a: "cancel", options: ["cancel", "delay", "leave", "launch"] },
+      { q: "抵達", a: "arrive", options: ["arrive", "leave", "launch", "order"] },
+      { q: "班機", a: "flight", options: ["flight", "ferry", "luggage", "timetable"] },
+      { q: "護照", a: "passport", options: ["passport", "luggage", "timetable", "presentation"] },
+      { q: "磅秤", a: "scale", options: ["scale", "tray", "pan", "shelf"] },
+      { q: "產品", a: "product", options: ["product", "home goods", "passport", "luggage"] },
+      { q: "簡報", a: "presentation", options: ["presentation", "expo", "timetable", "launch"] },
+      { q: "延遲", a: "delay", options: ["delay", "cancel", "arrive", "leave"] },
+      { q: "發布", a: "launch", options: ["launch", "delay", "order", "cancel"] },
+    ];
+
+    const charactersReady = Promise.all(['../hero-game.png', '../devil-game.png'].map(src => {
+      const image = new Image();
+      image.src = src;
+      return image.decode().catch(() => {});
+    }));
+
+    const HERO_MAX_HP = 100;
+    const DEMON_MAX_HP = 100;
+    const GAME_WIDTH = 800;
+    const GAME_HEIGHT = 300;
+    const HERO_SCREEN_X = 360;
+    const HERO_START_X = 0;
+    const DEMON_START_X = 265;
+    const SWORD_SPARK_ANGLES = [-66, -47, -30, -14, 3, 19, 37, 58];
+    const battlePosition = ({ x, y }, cameraX) => ({
+      left: `${(x - cameraX) / GAME_WIDTH * 100}%`,
+      top: `${y / GAME_HEIGHT * 100}%`
+    });
+    const HERO_SPEED = 13.5;
+    const HEAL_INTERVAL = 20000;
+    const HEAL_AMOUNT = 25;
+    const DRAGON_WAVE_DAMAGE = 20;
+    const BLACK_FLAME_DURATION = 2000;
+    const BLACK_FLAME_DAMAGE = 25;
+    const PICKUP_RADIUS = 56;
+    const DEMON_SPEED = 5.5;
+    const CONTACT_RADIUS = 64;
+    const HERO_CEILING_Y = 35;
+    const HERO_FLOOR_Y = 245;
+    const HERO_SHOT_DAMAGE = 10;
+    const DEMON_TELEPORT_COOLDOWN = 1300;
+    const DEMON_ATTACK_INTERVAL = 1250;
+    const DEMON_SHOT_RANGE = 1800;
+    const DEMON_SHOT_LIFETIME = 2600; 
+    const HERO_GROUND_Y = 220; 
+
+    function HeroVsDemonGame() {
+      const [gameState, setGameState] = useState('start');
+      const [charactersLoaded, setCharactersLoaded] = useState(false);
+      useEffect(() => {
+        charactersReady.then(() => setCharactersLoaded(true));
+      }, []); 
+      const [currentQIndex, setCurrentQIndex] = useState(0);
+      const [questions, setQuestions] = useState([]);
+      const [heroHP, setHeroHP] = useState(HERO_MAX_HP);
+      const [demonHP, setDemonHP] = useState(DEMON_MAX_HP);
+      const [projectiles, setProjectiles] = useState([]);
+      const projectilesRef = useRef([]);
+      const [demonEffect, setDemonEffect] = useState(null);
+      const [heroHurt, setHeroHurt] = useState(false);
+      const [pickups, setPickups] = useState([]);
+      const [hasDragonSword, setHasDragonSword] = useState(false);
+      const [healPulse, setHealPulse] = useState(0);
+      const [blackFlameAttached, setBlackFlameAttached] = useState(false);
+      const blackFlameUntilRef = useRef(null);
+      const pickupsRef = useRef([]);
+      const nextHealRef = useRef(null);
+      const nextDragonRef = useRef(null);
+      const lastTeleportRef = useRef(-Infinity);
+      const heroHurtUntil = useRef(0);
+      const answerTimeoutRef = useRef(null);
+      useEffect(() => () => clearTimeout(answerTimeoutRef.current), []); 
+      const [feedback, setFeedback] = useState(null);
+      const [swordSwingCount, setSwordSwingCount] = useState(0);
+      const [strikeAim, setStrikeAim] = useState(null);
+      const [shuffledOptions, setShuffledOptions] = useState([]);
+      const [selectedAns, setSelectedAns] = useState(null); // 新增：記錄玩家選擇的答案
+
+      const [heroPos, setHeroPos] = useState({ x: HERO_START_X, y: HERO_GROUND_Y });
+      const [demonPos, setDemonPos] = useState({ x: DEMON_START_X, y: 150 });
+      
+      const [isMoving, setIsMoving] = useState(false);
+      const [facingRight, setFacingRight] = useState(true);
+
+      const battleCoordinatesRef = useRef(null);
+      const movePointerRef = useRef(null);
+      const heroTarget = useRef({ x: HERO_START_X, y: HERO_GROUND_Y });
+      const demonTarget = useRef({ x: DEMON_START_X, y: 150 });
+      const keysPressed = useRef({});
+      
+      const gameLoopRef = useRef();
+      const lastDemonAttackRef = useRef(0);
+      const lastFrameRef = useRef(null);
+      const nextDemonAppearanceRef = useRef(0);
+      const demonPatrolCenterRef = useRef(DEMON_START_X);
+      const lastBodyDamageRef = useRef(0); 
+
+      useEffect(() => {
+        const handleKeyDown = (e) => {
+          if (battleCoordinatesRef.current && e.key?.startsWith("Arrow")) e.preventDefault(); 
+          if(e.key) {
+            keysPressed.current[e.key.toLowerCase()] = true; 
+            keysPressed.current[e.key] = true; 
+          }
+        };
+        const handleKeyUp = (e) => { 
+          if(e.key) {
+            keysPressed.current[e.key.toLowerCase()] = false; 
+            keysPressed.current[e.key] = false; 
+          }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        window.addEventListener('keyup', handleKeyUp);
+        return () => {
+          window.removeEventListener('keydown', handleKeyDown);
+          window.removeEventListener('keyup', handleKeyUp);
+        };
+      }, []);
+
+      useEffect(() => {
+        if (gameState === 'playing' && questions.length > 0 && currentQIndex < questions.length) {
+          const currentQ = questions[currentQIndex];
+          const opts = [...currentQ.options].sort(() => Math.random() - 0.5);
+          setShuffledOptions(opts);
+        }
+      }, [currentQIndex, gameState, questions]);
+
+      const moveTowards = (current, target, speed) => {
+        const dx = target.x - current.x;
+        const dy = target.y - current.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist < speed) return target;
+        return {
+          x: current.x + (dx / dist) * speed,
+          y: current.y + (dy / dist) * speed
+        };
+      };
+
+      useEffect(() => {
+        if (gameState !== 'playing') {
+          cancelAnimationFrame(gameLoopRef.current);
+          return;
+        }
+
+        const loop = (timestamp) => {
+          if (!lastDemonAttackRef.current) lastDemonAttackRef.current = timestamp;
+          if (!nextDemonAppearanceRef.current) nextDemonAppearanceRef.current = timestamp + 6500;
+          const elapsed = lastFrameRef.current === null ? 1000 / 60 : timestamp - lastFrameRef.current;
+          const frameScale = Math.min(elapsed, 34) / (1000 / 60);
+          lastFrameRef.current = timestamp;
+
+          // 1. 角色移動
+          let heroDx = 0;
+          let heroDy = 0;
+          const heroSpeed = HERO_SPEED * frameScale;
+
+          if (keysPressed.current['arrowup'] || keysPressed.current['w']) heroDy -= heroSpeed;
+          if (keysPressed.current['arrowdown'] || keysPressed.current['s']) heroDy += heroSpeed;
+          if (keysPressed.current['arrowleft'] || keysPressed.current['a']) heroDx -= heroSpeed;
+          if (keysPressed.current['arrowright'] || keysPressed.current['d']) heroDx += heroSpeed;
+
+          if (heroDx && heroDy) {
+            heroDx *= Math.SQRT1_2;
+            heroDy *= Math.SQRT1_2;
+          }
+
+          const pointer = movePointerRef.current;
+          if (pointer && (pointer.dragging || timestamp - pointer.startedAt >= 160)) {
+            heroTarget.current = { x: heroPos.x + pointer.offsetX, y: pointer.y };
+          }
+
+          let nextHeroPos = { ...heroPos };
+          let currentlyMoving = false;
+          let newFacingRight = facingRight;
+
+          if (heroDx !== 0 || heroDy !== 0) {
+            currentlyMoving = true;
+            nextHeroPos.x += heroDx;
+            nextHeroPos.y += heroDy;
+            heroTarget.current = { ...nextHeroPos };
+            if (heroDx > 0) newFacingRight = true;
+            if (heroDx < 0) newFacingRight = false;
+          } else {
+            const targetX = heroTarget.current.x;
+            const targetY = heroTarget.current.y;
+            const dx = targetX - nextHeroPos.x;
+            const dy = targetY - nextHeroPos.y;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+
+            if (dist > 0.5) {
+                currentlyMoving = true;
+                if (dist < heroSpeed) {
+                  nextHeroPos.x = targetX;
+                  nextHeroPos.y = targetY;
+                } else {
+                  nextHeroPos.x += (dx / dist) * heroSpeed;
+                  nextHeroPos.y += (dy / dist) * heroSpeed;
+                }
+                if (dx > 0.5) newFacingRight = true;
+                if (dx < -0.5) newFacingRight = false;
+            }
+          }
+
+          if (currentlyMoving !== isMoving) setIsMoving(currentlyMoving);
+          if (newFacingRight !== facingRight) setFacingRight(newFacingRight);
+
+          nextHeroPos.y = Math.max(HERO_CEILING_Y, Math.min(HERO_FLOOR_Y, nextHeroPos.y));
+
+          const demonDistance = Math.abs(demonPos.x - nextHeroPos.x);
+          const shotInFlight = projectilesRef.current.some(projectile => projectile.type === 'hero');
+          let nextDemonPos = demonPos;
+
+          if (timestamp >= nextDemonAppearanceRef.current && !shotInFlight) {
+            nextDemonAppearanceRef.current = timestamp + 5000 + Math.random() * 4500;
+            if (demonDistance > 420 && Math.random() < .65) {
+              const direction = Math.random() < .5 ? -1 : 1;
+              nextDemonPos = {
+                x: nextHeroPos.x + direction * (260 + Math.random() * 45),
+                y: 65 + Math.random() * 145
+              };
+              demonPatrolCenterRef.current = nextDemonPos.x;
+              demonTarget.current = nextDemonPos;
+              setDemonEffect({ id: timestamp, type: 'appearance', positions: [nextDemonPos] });
+            }
+          }
+
+          if (nextDemonPos === demonPos) {
+            const targetDistance = Math.hypot(demonTarget.current.x - demonPos.x, demonTarget.current.y - demonPos.y);
+            if (targetDistance < 10) {
+              const center = demonPatrolCenterRef.current;
+              const offset = (Math.random() - .5) * 300;
+              const targetX = center + offset;
+              const farEdge = center + (center < nextHeroPos.x ? -150 : 150);
+              demonTarget.current = {
+                x: Math.abs(targetX - nextHeroPos.x) < 150 ? farEdge : targetX,
+                y: 65 + Math.random() * 150
+              };
+            }
+            nextDemonPos = moveTowards(demonPos, demonTarget.current, DEMON_SPEED * frameScale);
+          }
+          const nextProjectiles = [];
+          let demonDamage = 0;
+          let healing = 0;
+          let heroDamage = 0;
+          if (blackFlameUntilRef.current !== null && timestamp >= blackFlameUntilRef.current) {
+            blackFlameUntilRef.current = null;
+            setBlackFlameAttached(false);
+            heroDamage += BLACK_FLAME_DAMAGE;
+          }
+
+          for (const projectile of projectilesRef.current) {
+            let { x, y } = projectile;
+            if (projectile.type === 'hero') {
+              const distance = Math.hypot(nextDemonPos.x - x, nextDemonPos.y - y);
+              if (projectile.variant !== 'dragon' && distance <= 93 && !projectile.dodgeChecked) {
+                projectile.dodgeChecked = true;
+                if (timestamp - lastTeleportRef.current >= DEMON_TELEPORT_COOLDOWN && Math.random() < .42) {
+                  const origin = nextDemonPos;
+                  const direction = origin.x < nextHeroPos.x ? 1 : -1;
+                  nextDemonPos = {
+                    x: Math.abs(origin.x - nextHeroPos.x) <= 360 ? nextHeroPos.x + direction * 255 : origin.x - direction * 120,
+                    y: origin.y > 138 ? 78 : 195
+                  };
+                  demonPatrolCenterRef.current = nextDemonPos.x;
+                  demonTarget.current = nextDemonPos;
+                  lastTeleportRef.current = timestamp;
+                  setDemonEffect({ id: projectile.id, type: 'teleport', positions: [origin, nextDemonPos] });
+                  continue;
+                }
+              }
+              const next = moveTowards(projectile, nextDemonPos, (projectile.variant === 'dragon' ? 48 : 20) * frameScale);
+              x = next.x;
+              y = next.y;
+              if (Math.hypot(nextDemonPos.x - x, nextDemonPos.y - y) < 50) {
+                const damage = projectile.variant === 'dragon' ? DRAGON_WAVE_DAMAGE : HERO_SHOT_DAMAGE;
+                demonDamage += damage;
+                setDemonEffect({ id: projectile.id, type: projectile.variant === 'dragon' ? 'dragon-hit' : 'hit', damage, positions: [nextDemonPos] });
+                continue;
+              }
+            } else {
+              if (timestamp >= projectile.expiresAt) continue;
+              const stepX = projectile.vx * frameScale;
+              const stepY = projectile.vy * frameScale;
+              const lengthSquared = stepX * stepX + stepY * stepY;
+              const fraction = lengthSquared
+                ? Math.max(0, Math.min(1, ((nextHeroPos.x - x) * stepX + (nextHeroPos.y - y) * stepY) / lengthSquared))
+                : 0;
+              if (Math.hypot(nextHeroPos.x - (x + stepX * fraction), nextHeroPos.y - (y + stepY * fraction)) < 40) {
+                if (projectile.variant === 'black-flame') {
+                  if (blackFlameUntilRef.current === null) {
+                    blackFlameUntilRef.current = timestamp + BLACK_FLAME_DURATION;
+                    setBlackFlameAttached(true);
+                  }
+                } else {
+                  heroDamage += 10;
+                }
+                continue;
+              }
+              x += stepX;
+              y += stepY;
+            }
+            if (projectile.type === 'demon' || projectile.variant === 'dragon' || Math.abs(x - nextHeroPos.x) <= GAME_WIDTH) {
+              nextProjectiles.push({ ...projectile, x, y });
+            }
+          }
+
+          if (Math.hypot(nextHeroPos.x - nextDemonPos.x, nextHeroPos.y - nextDemonPos.y) < CONTACT_RADIUS &&
+              timestamp - lastBodyDamageRef.current >= 850) {
+            heroDamage += 15;
+            lastBodyDamageRef.current = timestamp;
+          }
+          if (heroDamage > 0) heroHurtUntil.current = timestamp + 430;
+          setHeroHurt(timestamp < heroHurtUntil.current);
+
+          if (timestamp - lastDemonAttackRef.current > DEMON_ATTACK_INTERVAL &&
+              Math.abs(nextHeroPos.x - nextDemonPos.x) <= DEMON_SHOT_RANGE) {
+            const dx = nextHeroPos.x - nextDemonPos.x;
+            const dy = nextHeroPos.y - nextDemonPos.y;
+            const direction = dx < 0 ? -1 : 1;
+            const distance = Math.hypot(dx, dy) || 1;
+            const roll = Math.random();
+            const variant = roll < .23 ? 'black-flame' : roll > .64 ? 'lightning' : 'normal';
+            const speed = variant === 'black-flame' ? 26 : variant === 'lightning' ? 23 : 17;
+            nextProjectiles.push({
+              id: Date.now() + Math.random(),
+              type: 'demon',
+              variant,
+              x: nextDemonPos.x + dx / distance * 40,
+              y: nextDemonPos.y + dy / distance * 40,
+              vx: dx / distance * speed,
+              vy: dy / distance * speed,
+              direction,
+              expiresAt: timestamp + DEMON_SHOT_LIFETIME
+            });
+            lastDemonAttackRef.current = timestamp;
+          }
+          projectilesRef.current = nextProjectiles;
+          if (projectiles.length || nextProjectiles.length) setProjectiles(nextProjectiles);
+          setHeroPos(nextHeroPos);
+          setDemonPos(nextDemonPos);
+
+          if (nextHealRef.current === null) nextHealRef.current = timestamp + HEAL_INTERVAL;
+          if (nextDragonRef.current === null) nextDragonRef.current = timestamp + 15000 + Math.random() * 7000;
+          const currentPickups = pickupsRef.current;
+          const nextPickups = currentPickups.filter(item => {
+            if (timestamp >= item.expiresAt) return false;
+            if (Math.hypot(item.x - nextHeroPos.x, item.y - nextHeroPos.y) > PICKUP_RADIUS) return true;
+            if (item.type === 'heal') {
+              healing += HEAL_AMOUNT;
+              setHealPulse(timestamp);
+            } else {
+              setHasDragonSword(true);
+              nextDragonRef.current = Infinity;
+            }
+            return false;
+          });
+          for (const [type, timer, lifetime] of [['heal', nextHealRef, 9500], ['dragon', nextDragonRef, 14000]]) {
+            if (timestamp < timer.current) continue;
+            const direction = Math.random() < .5 ? -1 : 1;
+            nextPickups.push({
+              id: type + timestamp,
+              type,
+              x: nextHeroPos.x + direction * (145 + Math.random() * 55),
+              y: 115 + Math.random() * 88,
+              expiresAt: timestamp + lifetime
+            });
+            timer.current = type === 'heal' ? timestamp + HEAL_INTERVAL : timestamp + 22000 + Math.random() * 9000;
+          }
+          if (nextPickups.length !== currentPickups.length || nextPickups.some((item, index) => item !== currentPickups[index])) {
+            pickupsRef.current = nextPickups;
+            setPickups(nextPickups);
+          }
+
+          const nextHeroHP = Math.min(HERO_MAX_HP, Math.max(0, heroHP - heroDamage + healing));
+          const nextDemonHP = Math.max(0, demonHP - demonDamage);
+          if (nextHeroHP !== heroHP) setHeroHP(nextHeroHP);
+          if (demonDamage) setDemonHP(nextDemonHP);
+          if (nextDemonHP === 0 || nextHeroHP === 0) {
+            clearTimeout(answerTimeoutRef.current);
+            setGameState(nextDemonHP === 0 ? 'won' : 'lost');
+            return;
+          }
+          gameLoopRef.current = requestAnimationFrame(loop);
+        };
+
+        gameLoopRef.current = requestAnimationFrame(loop);
+        return () => cancelAnimationFrame(gameLoopRef.current);
+      }, [gameState, heroHP, demonHP, heroPos, demonPos, isMoving, facingRight, projectiles.length]); 
+
+      const startGame = () => {
+        const shuffledQ = [...QUESTION_DATA].sort(() => Math.random() - 0.5);
+        setQuestions(shuffledQ);
+        setGameState('playing');
+        setHeroHP(HERO_MAX_HP);
+        setDemonHP(DEMON_MAX_HP);
+        setCurrentQIndex(0);
+        clearTimeout(answerTimeoutRef.current);
+        projectilesRef.current = [];
+        setProjectiles([]);
+        setDemonEffect(null);
+        setHeroHurt(false);
+        pickupsRef.current = [];
+        setPickups([]);
+        setHasDragonSword(false);
+        setHealPulse(0);
+        setBlackFlameAttached(false);
+        blackFlameUntilRef.current = null;
+        nextHealRef.current = null;
+        nextDragonRef.current = null;
+        heroHurtUntil.current = 0;
+        lastTeleportRef.current = -Infinity;
+        setSwordSwingCount(0);
+        setStrikeAim(null);
+        movePointerRef.current = null;
+        setFeedback(null);
+        setSelectedAns(null); // 重置選擇
+        setHeroPos({ x: HERO_START_X, y: HERO_GROUND_Y });
+        setDemonPos({ x: DEMON_START_X, y: 150 });
+        setIsMoving(false);
+        setFacingRight(true);
+        heroTarget.current = { x: HERO_START_X, y: HERO_GROUND_Y };
+        demonTarget.current = { x: DEMON_START_X, y: 150 };
+        lastDemonAttackRef.current = 0;
+        lastFrameRef.current = null;
+        nextDemonAppearanceRef.current = 0;
+        demonPatrolCenterRef.current = DEMON_START_X;
+        lastBodyDamageRef.current = 0;
+      };
+
+      const spawnHeroProjectile = () => {
+        const dx = demonPos.x - heroPos.x;
+        const dy = demonPos.y - heroPos.y;
+        const direction = dx >= 0 ? 1 : -1;
+        const arena = battleCoordinatesRef.current.getBoundingClientRect();
+        const screenDx = Math.abs(dx) * arena.width / GAME_WIDTH;
+        const screenDy = dy * arena.height / GAME_HEIGHT;
+        const angle = Math.atan2(screenDy, screenDx) * 180 / Math.PI;
+        setStrikeAim({ direction, angle });
+        setSwordSwingCount(count => count + 1);
+        if (hasDragonSword) {
+          setHasDragonSword(false);
+          nextDragonRef.current = performance.now() + 12000 + Math.random() * 7000;
+        }
+        const nextProjectiles = [...projectilesRef.current, {
+          id: Date.now() + Math.random(),
+          type: 'hero',
+          variant: hasDragonSword ? 'dragon' : 'normal',
+          x: heroPos.x + 40 * direction,
+          y: heroPos.y,
+          dodgeChecked: false
+        }];
+        projectilesRef.current = nextProjectiles;
+        setProjectiles(nextProjectiles);
+      };
+
+      const handleAnswer = (selectedOption) => {
+        if (selectedAns !== null) return;
+        const correct = selectedOption === questions[currentQIndex].a;
+        setSelectedAns(selectedOption);
+        setFeedback(correct ? 'correct' : 'wrong');
+        if (correct) {
+          spawnHeroProjectile();
+        } else {
+          const nextHP = Math.max(0, heroHP - 5);
+          setHeroHP(nextHP);
+          if (nextHP === 0) {
+            setGameState('lost');
+            return;
+          }
+        }
+        answerTimeoutRef.current = setTimeout(() => {
+          if (correct) setCurrentQIndex(index => (index + 1) % questions.length);
+          setFeedback(null);
+          setSelectedAns(null);
+        }, correct ? 720 : 800);
+      };
+
+      const updateMovePointer = (e) => {
+        const rect = battleCoordinatesRef.current.getBoundingClientRect();
+        const screenX = (e.clientX - rect.left) / rect.width * GAME_WIDTH;
+        const y = (e.clientY - rect.top) / rect.height * GAME_HEIGHT;
+        const pointer = movePointerRef.current;
+        const offsetX = Math.max(-GAME_WIDTH, Math.min(GAME_WIDTH, screenX - HERO_SCREEN_X));
+        pointer.offsetX = Math.abs(offsetX) < 20 ? 0 : offsetX;
+        pointer.y = Math.max(HERO_CEILING_Y, Math.min(HERO_FLOOR_Y, y));
+        heroTarget.current = { x: heroPos.x + pointer.offsetX, y: pointer.y };
+      };
+
+      const handleBattlePointerDown = (e) => {
+        if (gameState !== 'playing' || e.button !== 0 || movePointerRef.current) return;
+        movePointerRef.current = { id: e.pointerId, startedAt: performance.now(), dragging: false };
+        e.currentTarget.setPointerCapture(e.pointerId);
+        updateMovePointer(e);
+      };
+
+      const handleBattlePointerMove = (e) => {
+        if (movePointerRef.current?.id !== e.pointerId) return;
+        movePointerRef.current.dragging = true;
+        updateMovePointer(e);
+      };
+
+      const clearBattlePointer = (e) => {
+        const pointer = movePointerRef.current;
+        if (pointer?.id !== e.pointerId) return;
+        if (pointer.dragging || performance.now() - pointer.startedAt >= 160 || e.type === 'pointercancel') {
+          heroTarget.current = heroPos;
+        }
+        movePointerRef.current = null;
+      };
+
+      const cameraX = heroPos.x - HERO_SCREEN_X;
+
+      // --- UI ---
+      const renderStatus = () => (
+        <div className="battle-health sticky top-0 z-40 mb-4 flex w-full max-w-4xl items-center justify-between gap-2 rounded-lg border border-slate-700 bg-slate-900 px-2 py-2 shadow-lg sm:px-4" aria-label="戰鬥血量">
+          <div className="w-5/12">
+            <div className="flex items-center text-blue-400 font-bold mb-1">
+              <Shield className="w-5 h-5 mr-1" /> 英雄 HP: {heroHP}
+            </div>
+            <div className="w-full h-4 bg-gray-700 rounded-full overflow-hidden border border-gray-600">
+              <div 
+                className="h-full bg-gradient-to-r from-blue-600 to-blue-400 transition-all duration-300"
+                style={{ width: `${(heroHP / HERO_MAX_HP) * 100}%` }}
+              ></div>
+            </div>
+          </div>
+          <div className="text-white font-bold text-xl px-4">VS</div>
+          <div className="w-5/12 text-right">
+            <div className="flex items-center justify-end text-red-400 font-bold mb-1">
+              惡魔 HP: {Math.ceil(demonHP)} <Swords className="w-5 h-5 ml-1" />
+            </div>
+            <div className="w-full h-4 bg-gray-700 rounded-full overflow-hidden border border-gray-600">
+              <div 
+                className="h-full bg-gradient-to-l from-red-600 to-red-400 transition-all duration-300 ml-auto"
+                style={{ width: `${(demonHP / DEMON_MAX_HP) * 100}%` }}
+              ></div>
+            </div>
+          </div>
+        </div>
+      );
+
+      const renderBattleArea = () => (
+        <div className="w-full mb-8 sm:mb-10">
+          <div className="flex justify-between text-xs text-gray-400 px-2 mb-1">
+            <div className="flex items-center"><Move className="w-3 h-3 mr-1"/> 按住左右兩側持續移動，也可用方向鍵</div>
+            <div>{hasDragonSword ? '龍劍光波已就緒' : '小心惡魔的衝撞與火球！'}</div>
+          </div>
+          
+          <div 
+            className="battle-field relative w-full rounded-lg overflow-hidden border-4 border-slate-700 shadow-2xl cursor-crosshair active:cursor-grabbing group bg-slate-900"
+            style={{
+              '--ridge-scroll': `${-(heroPos.x * .24 % 320)}px`,
+              '--ground-scroll': `${-(heroPos.x * .57 % 144)}px`
+            }}
+            onPointerDown={handleBattlePointerDown}
+            onPointerMove={handleBattlePointerMove}
+            onPointerUp={clearBattlePointer}
+            onPointerCancel={clearBattlePointer}
+            onLostPointerCapture={clearBattlePointer}
+          >
+            {/* 背景層 */}
+            <div className="battle-backdrop overflow-hidden">
+                <div className="absolute inset-0 bg-gradient-to-b from-[#1a103c] via-[#2d1b4e] to-[#0f0518] z-0"></div>
+                
+                 <div className="absolute top-6 right-[27%] w-16 h-16 bg-yellow-100 rounded-full shadow-[0_0_60px_rgba(253,224,71,0.4)] opacity-80 mix-blend-screen z-0">
+                    <div className="absolute top-3 left-3 w-3 h-3 bg-gray-200 rounded-full opacity-30"></div>
+                    <div className="absolute bottom-4 right-4 w-4 h-4 bg-gray-200 rounded-full opacity-30"></div>
+                  </div>
+
+                <div className="battle-ridge"></div>
+                <div className="battle-ground"></div>
+                <Bat className="animate-bat z-30" style={{ top: '10%', animationDelay: '0s', animationDuration: '9s' }} />
+                <Bat className="animate-bat z-30" style={{ top: '25%', animationDelay: '2s', animationDuration: '11s' }} />
+                <Bat className="animate-bat z-30" style={{ top: '15%', animationDelay: '5s', animationDuration: '10s' }} />
+                <Bat className="animate-bat z-30" style={{ top: '30%', animationDelay: '3.5s', animationDuration: '12s' }} />
+
+                <div className="absolute bottom-0 w-full h-1/2 bg-gradient-to-t from-black via-black/80 to-transparent z-10"></div>
+                <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_30%,rgba(0,0,0,0.8)_100%)] pointer-events-none z-10"></div>
+            </div>
+
+            <div ref={battleCoordinatesRef} className="battle-coordinates pointer-events-none">
+              {/* 英雄 */}
+              <div 
+                className={`absolute flex flex-col items-center z-20 pointer-events-none transition-transform duration-75`}
+                style={{ 
+                  ...battlePosition(heroPos, cameraX),
+                  transform: `translate(-50%, -50%) scale(${feedback === 'wrong' ? 1.2 : 1})`
+                }}
+              >
+                <div className={`${feedback === 'wrong' || heroHP < 30 ? 'animate-pulse' : ''} ${heroHurt ? 'hero-damage' : ''}`}>
+                  <div className="battle-sprite relative flex justify-center items-end">
+                    <div className="absolute bottom-4 w-3/5 h-8 bg-black/60 blur-md rounded-[100%] transform scale-y-50 shadow-[0_0_15px_rgba(0,0,0,0.8)]"></div>
+                  
+                    <div className={`w-full h-full ${isMoving ? 'animate-walk' : 'animate-idle'} transition-transform duration-150`}>
+                      <div
+                        className="relative w-full h-full drop-shadow-[0_0_10px_rgba(59,130,246,0.3)] brightness-90 contrast-110"
+                        style={{
+                          transform: `scaleX(${strikeAim?.direction ?? (facingRight ? 1 : -1)})`,
+                          '--strike-angle': `${strikeAim?.angle ?? 0}deg`
+                        }}
+                      >
+                        <div key={swordSwingCount} className={`relative w-full h-full ${swordSwingCount > 0 ? "hero-strike" : ""}`}>
+                          <CharacterImage
+                            src="../hero-game.png"
+                            fallbackSrc={HERO_FALLBACK}
+                            alt="Hero"
+                            className="hero-sword-body block w-full h-full object-contain"
+                          />
+                          <div
+                            className={`absolute inset-0 ${swordSwingCount > 0 ? 'hero-sword-swing' : ''}`}
+                            onAnimationEnd={() => setStrikeAim(null)}
+                            aria-hidden="true"
+                          >
+                            <CharacterImage
+                              src="../hero-game.png"
+                              fallbackSrc={HERO_FALLBACK}
+                              alt=""
+                              className="hero-sword-blade block w-full h-full object-contain"
+                            />
+                          </div>
+                          {swordSwingCount > 0 && (
+                            <div key={`effects-${swordSwingCount}`} className="sword-effects" aria-hidden="true">
+                              <div className="sword-trail"></div>
+                              <div className="sword-trail sword-trail-inner"></div>
+                              <div className="sword-flash"></div>
+                              <div className="sword-shockwave"></div>
+                              {SWORD_SPARK_ANGLES.map((angle, index) => (
+                                <i key={angle} className="sword-spark" style={{
+                                  '--spark-angle': `${angle}deg`,
+                                  '--spark-distance': `${22 + (index % 3) * 9}px`,
+                                  '--spark-delay': `${175 + (index % 3) * 16}ms`
+                                }} />
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div className="mt-[-20px] relative z-20 bg-slate-900/90 backdrop-blur-sm px-2 py-0.5 rounded text-white text-[10px] font-bold border border-blue-500/50 text-center shadow-lg">YOU</div>
+              </div>
+
+              {/* 惡魔 */}
+              <div 
+                className="absolute flex flex-col items-center z-20 pointer-events-none transition-transform duration-100 ease-linear"
+                style={{ 
+                  ...battlePosition(demonPos, cameraX),
+                  transform: `translate(-50%, -50%) scale(${feedback === 'correct' ? 0.9 : 1})`
+                }}
+              >
+                <div className={`${feedback === 'correct' ? 'opacity-80' : ''}`}>
+                  <div className="battle-sprite relative flex justify-center items-end">
+                     <div className="absolute bottom-4 w-3/5 h-8 bg-black/60 blur-md rounded-[100%] transform scale-y-50 shadow-[0_0_15px_rgba(0,0,0,0.8)]"></div>
+                     <div className="absolute bottom-6 w-2/3 h-10 bg-red-900/20 blur-xl rounded-full"></div>
+                    <div className="w-full h-full animate-idle">
+                      <CharacterImage 
+                          src="../devil-game.png" 
+                          fallbackSrc={DEMON_FALLBACK}
+                          alt="Demon"
+                          style={{ transform: demonPos.x < heroPos.x ? 'scaleX(-1)' : 'scaleX(1)' }}
+                          className="relative w-full h-full object-contain drop-shadow-[0_0_15px_rgba(239,68,68,0.2)] brightness-90 contrast-110"
+                      />
+                    </div>
+                  </div>
+                </div>
+                <div className="mt-[-20px] relative z-20 bg-slate-900/90 backdrop-blur-sm px-2 py-0.5 rounded text-white text-[10px] font-bold border border-red-500/50 text-center shadow-lg">DEMON</div>
+              </div>
+
+              {demonEffect?.positions.map((position, index) => (
+                <div
+                  key={`${demonEffect.id}-${index}`}
+                  className={`demon-combat-effect demon-${demonEffect.type}`}
+                  style={battlePosition(position, cameraX)}
+                  aria-hidden="true"
+                  onAnimationEnd={() => setDemonEffect(current => current?.id === demonEffect.id ? null : current)}
+                >
+                  <span>{demonEffect.damage ? `−${demonEffect.damage}` : ''}</span>
+                </div>
+              ))}
+              {pickups.map(item => (
+                <div key={item.id} className={`battle-pickup pickup-${item.type}`} style={battlePosition(item, cameraX)}
+                  role="img" aria-label={item.type === 'heal' ? '補血星星' : '龍劍'}>
+                  {item.type === 'heal' ? <span className="pickup-star"></span> : (
+                    <span className="pickup-dragon-sword">
+                      <i className="dragon-sword-blade"></i>
+                      <i className="dragon-sword-guard"></i>
+                      <i className="dragon-sword-grip"></i>
+                    </span>
+                  )}
+                </div>
+              ))}
+              {blackFlameAttached && (
+                <div className="black-flame-aura" style={battlePosition(heroPos, cameraX)}
+                  role="img" aria-label="黑焰附著">
+                  <i></i><i></i><i></i>
+                </div>
+              )}
+              {healPulse > 0 && (
+                <div key={healPulse} className="demon-combat-effect hero-heal-pulse" style={battlePosition(heroPos, cameraX)}
+                  onAnimationEnd={() => setHealPulse(0)} aria-hidden="true">+{HEAL_AMOUNT} HP</div>
+              )}
+              {/* 投射物 */}
+              {projectiles.map(p => (
+                <div
+                  key={p.id}
+                  className="absolute flex items-center justify-center pointer-events-none z-30"
+                  style={{ 
+                    ...battlePosition(p, cameraX),
+                    transform: 'translate(-50%, -50%)'
+                  }}
+                >
+                  {p.variant === 'dragon' ? (
+                    <div className="dragon-wave" aria-hidden="true"></div>
+                  ) : p.type === 'hero' ? (
+                    <div className="relative mix-blend-screen">
+                      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-16 bg-blue-600/30 rounded-full blur-xl"></div>
+                      <div className="relative w-8 h-8 bg-gradient-to-r from-cyan-400 to-blue-600 rounded-full shadow-[0_0_20px_5px_rgba(34,211,238,0.5)] border-2 border-white/80"></div>
+                    </div>
+                  ) : (
+                    <div className={p.variant === 'black-flame' ? 'demon-shot demon-black-flame' : 'demon-shot'} style={{ transform: `rotate(${Math.atan2(p.vy, Math.abs(p.vx)) * 180 / Math.PI * p.direction}deg) scaleX(${-p.direction})` }}>
+                    {p.variant === 'black-flame' ? (
+                      <div className="black-flame-projectile" aria-hidden="true"></div>
+                    ) : p.variant === 'lightning' ? (
+                      <div className="relative mix-blend-screen">
+                        <svg width="60" height="30" viewBox="0 0 60 30" className="filter drop-shadow-[0_0_10px_rgba(234,179,8,0.8)]">
+                          <path d="M60 10 L40 0 L45 12 L0 15 L20 30 L15 18 Z" fill="#FACC15" stroke="#FEF08A" strokeWidth="2" />
+                        </svg>
+                      </div>
+                    ) : (
+                      <div className="relative mix-blend-screen">
+                        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-16 bg-red-600/30 rounded-full blur-xl"></div>
+                        <div className="relative w-8 h-8 bg-gradient-to-r from-orange-500 to-red-700 rounded-full shadow-[0_0_20px_5px_rgba(239,68,68,0.5)] border-2 border-orange-200/80"></div>
+                      </div>
+                    )}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      );
+
+      const renderQuestion = () => {
+        if (questions.length === 0) return null;
+        const q = questions[currentQIndex];
+
+        return (
+          <div className="bg-slate-800 p-3 sm:p-6 rounded-lg shadow-2xl border border-slate-600 w-full max-w-2xl text-white">
+            <div className="flex justify-between items-center gap-2 mb-2 sm:mb-4 border-b border-slate-600 pb-2">
+              <span className="text-gray-400 font-semibold">題目 {currentQIndex + 1} / {questions.length}</span>
+              <span className="bg-blue-900 text-blue-200 text-xs px-2 py-1 rounded-full font-bold border border-blue-700">
+                中翻英
+              </span>
+            </div>
+            
+            <h2 className="text-xl md:text-2xl font-bold text-gray-100 mb-3 sm:mb-6 leading-snug">
+              {q.q}
+            </h2>
+
+            <div className="grid grid-cols-2 gap-2 sm:gap-3">
+              {shuffledOptions.map((opt, idx) => (
+                <button
+                  key={idx}
+                  disabled={feedback !== null || selectedAns !== null}
+                  onClick={() => handleAnswer(opt)}
+                  className={`
+                    min-h-12 break-words px-2 py-2.5 sm:p-4 rounded-lg text-sm sm:text-lg font-semibold transition-all transform hover:scale-105 active:scale-95
+                    ${feedback === null 
+                      ? 'bg-slate-700 hover:bg-slate-600 text-gray-200 border-2 border-slate-600 hover:border-blue-500' 
+                      : (feedback === 'correct' && opt === q.a)
+                        ? 'bg-green-600 text-white border-green-500 shadow-lg scale-105' 
+                        : (feedback === 'wrong' && opt === selectedAns) 
+                          ? 'bg-red-600 text-white border-red-500 shadow-lg' 
+                          : 'opacity-50 bg-slate-700 text-gray-500'
+                    }
+                  `}
+                >
+                  {opt}
+                </button>
+              ))}
+            </div>
+            
+            {feedback === 'wrong' && (
+              <div className="mt-4 text-center text-red-400 font-bold animate-pulse">
+                哎呀！答錯了，英雄受到了反噬傷害！
+              </div>
+            )}
+            {heroHurt && (
+              <div className="mt-4 text-center text-red-500 font-bold animate-bounce">
+                英雄受到傷害！
+              </div>
+            )}
+          </div>
+        );
+      };
+
+      return (
+        <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center p-2 sm:p-4 font-sans text-slate-200">
+          <h1 className="text-2xl md:text-4xl font-extrabold text-white mb-2 sm:mb-6 drop-shadow-[0_0_15px_rgba(59,130,246,0.5)] tracking-wider">
+            <span className="text-blue-500">英雄</span> 對戰 <span className="text-red-600">惡魔</span> 
+            <span className="text-sm block md:inline md:ml-4 text-slate-400 font-normal">英文單字大考驗</span>
+          </h1>
+
+          {gameState === 'start' && (
+            <div className="bg-slate-800 p-8 rounded-xl shadow-2xl border border-slate-700 text-center max-w-md w-full animate-fade-in-up">
+              <div className="flex justify-center mb-6">
+                <Swords className="w-16 h-16 text-blue-500 drop-shadow-[0_0_10px_rgba(59,130,246,0.6)]" />
+              </div>
+              <h2 className="text-2xl font-bold mb-4 text-white">任務說明</h2>
+              <p className="text-gray-300 mb-6 leading-relaxed text-left">
+                1. <strong>答題攻擊</strong>：依照中文提示，從四個英文選項選出正確答案。<br/>
+                2. <strong>移動躲避</strong>：使用 <kbd className="bg-slate-600 text-white px-1 rounded border border-slate-500">WASD</kbd> 或 <kbd className="bg-slate-600 text-white px-1 rounded border border-slate-500">方向鍵</kbd> 移動。<br/>
+                3. <strong>小心碰撞</strong>：英雄只能在地面以上移動，被火球擊中或<span className="text-red-400">碰到惡魔</span>都會受傷！<br/>
+                4. <strong>勝利條件</strong>：答對才能出招。惡魔會瞬移躲避，命中才扣血，血量歸零才過關。
+              </p>
+              <button 
+                onClick={startGame}
+                disabled={!charactersLoaded}
+                className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-lg text-lg shadow-[0_0_20px_rgba(37,99,235,0.4)] transition-transform transform hover:scale-105 flex items-center justify-center border border-blue-500"
+              >
+                <Play className="w-5 h-5 mr-2" /> {charactersLoaded ? '開始戰鬥' : '載入角色中…'}
+              </button>
+            </div>
+          )}
+
+          {gameState === 'playing' && (
+            <div className="w-full max-w-4xl flex flex-col items-center">
+              {renderStatus()}
+              {renderBattleArea()}
+              {renderQuestion()}
+            </div>
+          )}
+
+          {(gameState === 'won' || gameState === 'lost') && renderStatus()}
+
+          {gameState === 'won' && (
+            <div className="bg-slate-800 p-8 rounded-xl shadow-2xl border border-yellow-600/30 text-center max-w-md w-full animate-bounce-in">
+              <div className="flex justify-center mb-6">
+                <Trophy className="w-20 h-20 text-yellow-500 drop-shadow-[0_0_15px_rgba(234,179,8,0.5)]" />
+              </div>
+              <h2 className="text-3xl font-bold mb-2 text-white">勝利！</h2>
+              <p className="text-gray-300 mb-6">你的英語能力和反應速度都超群！</p>
+              <button 
+                onClick={startGame}
+                className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-lg shadow-lg flex items-center justify-center"
+              >
+                <RefreshCw className="w-5 h-5 mr-2" /> 再玩一次
+              </button>
+            </div>
+          )}
+
+          {gameState === 'lost' && (
+            <div className="bg-slate-800 p-8 rounded-xl shadow-2xl border border-red-900/50 text-center max-w-md w-full">
+              <div className="flex justify-center mb-6">
+                <Heart className="w-16 h-16 text-gray-500" />
+              </div>
+              <h2 className="text-3xl font-bold mb-2 text-white">失敗...</h2>
+              <p className="text-gray-400 mb-6">受傷過重，請小心躲避惡魔的攻擊與衝撞！</p>
+              <button 
+                onClick={startGame}
+                className="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-3 px-6 rounded-lg shadow-[0_0_15px_rgba(220,38,38,0.4)] flex items-center justify-center border border-red-500"
+              >
+                <RefreshCw className="w-5 h-5 mr-2" /> 重新挑戰
+              </button>
+            </div>
+          )}
+          
+          <div className="mt-8 text-slate-500 text-xs text-center">
+            練習重點：過去進行式 (Past Continuous) & 一般過去式 (Simple Past)
+          </div>
+        </div>
+      );
+    }
+
+    // 等待頁面載入完成再掛載 React (避免白畫面)
+    window.addEventListener('load', () => {
+      const loadingEl = document.getElementById('loading');
+      try {
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<HeroVsDemonGame />);
+        if (loadingEl) loadingEl.style.display = 'none';
+      } catch (err) {
+        if (loadingEl) loadingEl.innerText = "初始化失敗: " + err.message;
+        console.error(err);
+      }
+    });
+  </script>
+</body>
+</html>
