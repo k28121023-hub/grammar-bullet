@@ -258,26 +258,21 @@
 
     // --- 題目數據 ---
     const QUESTION_DATA = [
-      { q: "I ______ (walk) home when it suddenly started to rain.", a: "was walking", options: ["was walking", "were walking", "walked"] },
-      { q: "She ______ (cook) dinner when her friend called.", a: "was cooking", options: ["was cooking", "were cooking", "cooked"] },
-      { q: "They ______ (play) basketball when the lights went out.", a: "were playing", options: ["were playing", "was playing", "played"] },
-      { q: "He ______ (study) when his mom came in.", a: "was studying", options: ["was studying", "were studying", "studies"] },
-      { q: "We ______ (watch) a movie when the power went off.", a: "were watching", options: ["were watching", "was watching", "watched"] },
-      { q: "She ______ (read) a book while he was cleaning the room.", a: "was reading", options: ["was reading", "were reading", "reads"] },
-      { q: "The children ______ (swim) while their parents were talking.", a: "were swimming", options: ["were swimming", "was swimming", "swam"] },
-      { q: "I ______ (try) to sleep when someone knocked on the door.", a: "was trying", options: ["was trying", "were trying", "tried"] },
-      { q: "He ______ (drive) to work when he saw an accident.", a: "was driving", options: ["was driving", "were driving", "drove"] },
-      { q: "They ______ (have) lunch while their teacher was preparing tests.", a: "were having", options: ["were having", "was having", "had"] },
-      { q: "Emma ______ (listen) to music when her phone died.", a: "was listening", options: ["was listening", "were listening", "listened"] },
-      { q: "My dog ______ (run) around the yard while I was watering the plants.", a: "was running", options: ["was running", "were running", "ran"] },
-      { q: "______ you ______ (finish) your homework yesterday?", a: "Did ... finish", options: ["Did ... finish", "Do ... finish", "Did ... finished"] },
-      { q: "What time ______ he ______ (arrive)?", a: "did ... arrive", options: ["did ... arrive", "does ... arrive", "did ... arrived"] },
-      { q: "______ they ______ (go) to the meeting last week?", a: "Did ... go", options: ["Did ... go", "Do ... go", "Did ... went"] },
-      { q: "Why ______ you ______ (call) me last night?", a: "did ... call", options: ["did ... call", "do ... call", "did ... called"] },
-      { q: "Where ______ she ______ (buy) that bag?", a: "did ... buy", options: ["did ... buy", "does ... buy", "did ... bought"] },
-      { q: "______ he ______ (see) the movie already?", a: "Did ... see", options: ["Did ... see", "Does ... see", "Did ... saw"] },
-      { q: "What ______ you ______ (eat) for dinner?", a: "did ... eat", options: ["did ... eat", "do ... eat", "did ... ate"] },
-      { q: "______ your brother ______ (help) you yesterday?", a: "Did ... help", options: ["Did ... help", "Do ... help", "Did ... helped"] },
+      { q: "marketing department", a: "行銷部門", options: ["行銷部門", "研發部門", "自助餐廳"] },
+      { q: "barely", a: "幾乎不", options: ["幾乎不", "習慣", "安然無恙"] },
+      { q: "research and development", a: "研發部門", options: ["研發部門", "行銷部門", "自助餐廳"] },
+      { q: "get used to", a: "習慣", options: ["習慣", "接受某人說法", "成功"] },
+      { q: "take one’s word", a: "接受某人說法", options: ["接受某人說法", "習慣", "向某人提供"] },
+      { q: "fit sb in on", a: "向某人提供", options: ["向某人提供", "習慣", "接受某人說法"] },
+      { q: "newbie", a: "新手", options: ["新手", "會計師", "櫃台"] },
+      { q: "make it", a: "成功", options: ["成功", "安然無恙", "習慣"] },
+      { q: "in one piece", a: "安然無恙", options: ["安然無恙", "成功", "令人覺得困惑"] },
+      { q: "counter", a: "櫃台", options: ["櫃台", "托盤", "自助餐廳"] },
+      { q: "tray", a: "托盤", options: ["托盤", "櫃台", "自助餐廳"] },
+      { q: "accountant", a: "會計師", options: ["會計師", "新手", "行銷部門"] },
+      { q: "cafeteria", a: "自助餐廳", options: ["自助餐廳", "櫃台", "樓下"] },
+      { q: "downstairs", a: "樓下", options: ["樓下", "櫃台", "自助餐廳"] },
+      { q: "confusing", a: "令人覺得困惑", options: ["令人覺得困惑", "習慣", "安然無恙"] },
     ];
 
     const HERO_MAX_HP = 100;
@@ -805,21 +800,18 @@
       const renderQuestion = () => {
         if (questions.length === 0) return null;
         const q = questions[currentQIndex];
-        const parts = q.q.split(/(\(.*?\))/);
 
         return (
           <div className="bg-slate-800 p-3 sm:p-6 rounded-lg shadow-2xl border border-slate-600 w-full max-w-2xl text-white">
             <div className="flex justify-between items-center gap-2 mb-2 sm:mb-4 border-b border-slate-600 pb-2">
               <span className="text-gray-400 font-semibold">題目 {currentQIndex + 1} / {questions.length}</span>
               <span className="bg-blue-900 text-blue-200 text-xs px-2 py-1 rounded-full font-bold border border-blue-700">
-                {q.a.includes('Did') ? '一般過去式 (Simple Past)' : '過去進行式 (Past Continuous)'}
+                英翻中
               </span>
             </div>
             
             <h2 className="text-xl md:text-2xl font-bold text-gray-100 mb-3 sm:mb-6 leading-snug">
-              {parts.map((part, index) => 
-                part.startsWith('(') ? <span key={index} className="text-blue-400 mx-1">{part}</span> : part
-              )}
+              {q.q}
             </h2>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-2 sm:gap-3">
@@ -863,7 +855,7 @@
         <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center p-2 sm:p-4 font-sans text-slate-200">
           <h1 className="text-2xl md:text-4xl font-extrabold text-white mb-2 sm:mb-6 drop-shadow-[0_0_15px_rgba(59,130,246,0.5)] tracking-wider">
             <span className="text-blue-500">英雄</span> 對戰 <span className="text-red-600">惡魔</span> 
-            <span className="text-sm block md:inline md:ml-4 text-slate-400 font-normal">英文文法大考驗</span>
+            <span className="text-sm block md:inline md:ml-4 text-slate-400 font-normal">英文單字大考驗</span>
           </h1>
 
           {gameState === 'start' && (
@@ -873,10 +865,10 @@
               </div>
               <h2 className="text-2xl font-bold mb-4 text-white">任務說明</h2>
               <p className="text-gray-300 mb-6 leading-relaxed text-left">
-                1. <strong>答題攻擊</strong>：回答正確文法題來攻擊惡魔。<br/>
+                1. <strong>答題攻擊</strong>：選出英文單字或片語的中文意思來攻擊惡魔。<br/>
                 2. <strong>移動躲避</strong>：使用 <kbd className="bg-slate-600 text-white px-1 rounded border border-slate-500">WASD</kbd> 或 <kbd className="bg-slate-600 text-white px-1 rounded border border-slate-500">方向鍵</kbd> 移動。<br/>
                 3. <strong>小心碰撞</strong>：英雄只能在地面以上移動，被火球擊中或<span className="text-red-400">碰到惡魔</span>都會受傷！<br/>
-                4. <strong>勝利條件</strong>：完成所有 20 題並存活。
+                4. <strong>勝利條件</strong>：完成所有 {QUESTION_DATA.length} 題並存活。
               </p>
               <button 
                 onClick={startGame}
