@@ -4,6 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>英雄對戰惡魔</title>
+  <link rel="preload" as="image" href="./hero-game.png" fetchpriority="high">
+  <link rel="preload" as="image" href="./devil-game.png" fetchpriority="high">
   
   <!-- 載入 Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -89,9 +91,10 @@
     }
     @keyframes hero-sword-swing {
       0%, 100% { transform: rotate(0); }
-      25% { transform: rotate(-65deg); animation-timing-function: cubic-bezier(.65, .01, .95, .3); }
-      44% { transform: rotate(58deg); animation-timing-function: ease-out; }
-      68% { transform: rotate(38deg); }
+      29% { transform: rotate(-78deg) scaleX(.92); animation-timing-function: cubic-bezier(.75, .03, .98, .34); }
+      44% { transform: rotate(68deg) scaleX(1.23); animation-timing-function: ease-out; }
+      60% { transform: rotate(51deg); }
+      75% { transform: rotate(35deg); }
     }
 
     /* 走路動畫 */
@@ -115,30 +118,75 @@
       animation: idle-float 2s infinite ease-in-out;
     }
 
-    .battle-field { height: 360px; touch-action: none; }
-    .battle-coordinates { position: absolute; inset: 0; }
+    .battle-field {
+      height: 360px;
+      touch-action: none;
+      --camera-range: 30px;
+      --parallax-range: 17px;
+    }
+    .battle-backdrop {
+      position: absolute;
+      inset: 0 -22px;
+      transform: translateX(calc(var(--camera-direction) * var(--parallax-range)));
+    }
+    .battle-coordinates {
+      position: absolute;
+      inset: 0;
+      transform: translateX(calc(var(--camera-direction) * var(--camera-range)));
+    }
     .battle-sprite { width: 192px; height: 192px; }
 
     @media (max-width: 639px) {
-      .battle-field { height: clamp(310px, 53svh, 470px); }
-      .battle-coordinates { inset: 38px 54px 36px; }
+      .battle-field {
+        height: clamp(310px, 53svh, 470px);
+        --camera-range: 16px;
+        --parallax-range: 8px;
+      }
+      .battle-coordinates { inset: 38px 63px 36px; }
       .battle-sprite {
         width: clamp(112px, 35vw, 170px);
         height: clamp(112px, 35vw, 170px);
       }
     }
 
+    .hero-strike {
+      transform-origin: 50% 75%;
+      animation: hero-strike 520ms both;
+    }
+    @keyframes hero-strike {
+      0%, 100% { transform: none; }
+      29% { transform: translateX(-8%) rotate(-9deg); animation-timing-function: cubic-bezier(.8, .02, .98, .4); }
+      44% { transform: translateX(14%) rotate(9deg) scale(1.08, .95); }
+      60% { transform: translateX(9%) rotate(5deg); }
+    }
     .sword-effects { position: absolute; inset: 0; z-index: 2; }
+    .sword-shockwave {
+      position: absolute;
+      left: 88%;
+      top: 51%;
+      width: 75%;
+      aspect-ratio: 1;
+      border: 2px solid #a5f3fc;
+      border-radius: 50%;
+      box-shadow: 0 0 12px #38bdf8, inset 0 0 10px #a78bfa;
+      opacity: 0;
+      animation: sword-shockwave 330ms 190ms ease-out both;
+    }
+    @keyframes sword-shockwave {
+      0% { opacity: 0; transform: translate(-50%, -50%) scale(.2) rotateY(48deg); }
+      18% { opacity: .9; }
+      100% { opacity: 0; transform: translate(-50%, -50%) scale(1.4) rotateY(48deg); }
+    }
     .sword-trail {
       position: absolute;
       left: 58.5%;
       top: 53%;
-      width: 105%;
+      width: 136%;
       aspect-ratio: 1;
       translate: -50% -50%;
       opacity: 0;
       filter: drop-shadow(0 0 7px #22d3ee);
-      animation: sword-trail 380ms 130ms ease-out both;
+      animation: sword-trail 380ms 153ms ease-out both;
     }
     .sword-trail::before {
       content: "";
@@ -187,6 +235,7 @@
     }
     @media (prefers-reduced-motion: reduce) {
       .sword-effects { display: none; }
+      .hero-strike { animation: none; }
     }
   </style>
 </head>
@@ -258,22 +307,28 @@
 
     // --- 題目數據 ---
     const QUESTION_DATA = [
-      { q: "marketing department", a: "行銷部門", options: ["行銷部門", "研發部門", "自助餐廳"] },
-      { q: "barely", a: "幾乎不", options: ["幾乎不", "習慣", "安然無恙"] },
-      { q: "research and development", a: "研發部門", options: ["研發部門", "行銷部門", "自助餐廳"] },
-      { q: "get used to", a: "習慣", options: ["習慣", "接受某人說法", "成功"] },
-      { q: "take one’s word", a: "接受某人說法", options: ["接受某人說法", "習慣", "向某人提供"] },
-      { q: "fit sb in on", a: "向某人提供", options: ["向某人提供", "習慣", "接受某人說法"] },
-      { q: "newbie", a: "新手", options: ["新手", "會計師", "櫃台"] },
-      { q: "make it", a: "成功", options: ["成功", "安然無恙", "習慣"] },
-      { q: "in one piece", a: "安然無恙", options: ["安然無恙", "成功", "令人覺得困惑"] },
-      { q: "counter", a: "櫃台", options: ["櫃台", "托盤", "自助餐廳"] },
-      { q: "tray", a: "托盤", options: ["托盤", "櫃台", "自助餐廳"] },
-      { q: "accountant", a: "會計師", options: ["會計師", "新手", "行銷部門"] },
-      { q: "cafeteria", a: "自助餐廳", options: ["自助餐廳", "櫃台", "樓下"] },
-      { q: "downstairs", a: "樓下", options: ["樓下", "櫃台", "自助餐廳"] },
-      { q: "confusing", a: "令人覺得困惑", options: ["令人覺得困惑", "習慣", "安然無恙"] },
+      { q: "行銷部門", a: "marketing department", options: ["marketing department", "research and development", "cafeteria", "counter"] },
+      { q: "幾乎不", a: "barely", options: ["barely", "get used to", "in one piece", "make it"] },
+      { q: "研發部門", a: "research and development", options: ["research and development", "marketing department", "cafeteria", "accountant"] },
+      { q: "習慣", a: "get used to", options: ["get used to", "take one’s word", "fit sb in on", "make it"] },
+      { q: "接受某人說法", a: "take one’s word", options: ["take one’s word", "get used to", "fit sb in on", "in one piece"] },
+      { q: "向某人提供", a: "fit sb in on", options: ["fit sb in on", "get used to", "take one’s word", "make it"] },
+      { q: "新手", a: "newbie", options: ["newbie", "accountant", "counter", "confusing"] },
+      { q: "成功", a: "make it", options: ["make it", "in one piece", "get used to", "take one’s word"] },
+      { q: "安然無恙", a: "in one piece", options: ["in one piece", "make it", "get used to", "barely"] },
+      { q: "櫃台", a: "counter", options: ["counter", "tray", "cafeteria", "downstairs"] },
+      { q: "托盤", a: "tray", options: ["tray", "counter", "cafeteria", "downstairs"] },
+      { q: "會計師", a: "accountant", options: ["accountant", "newbie", "marketing department", "research and development"] },
+      { q: "自助餐廳", a: "cafeteria", options: ["cafeteria", "counter", "downstairs", "marketing department"] },
+      { q: "樓下", a: "downstairs", options: ["downstairs", "counter", "cafeteria", "in one piece"] },
+      { q: "令人覺得困惑", a: "confusing", options: ["confusing", "barely", "newbie", "in one piece"] },
     ];
+
+    const charactersReady = Promise.all(['./hero-game.png', './devil-game.png'].map(src => {
+      const image = new Image();
+      image.src = src;
+      return image.decode().catch(() => {});
+    }));
 
     const HERO_MAX_HP = 100;
     const DEMON_MAX_HP = 100;
@@ -288,7 +343,11 @@
     const HERO_GROUND_Y = 220; 
 
     function HeroVsDemonGame() {
-      const [gameState, setGameState] = useState('start'); 
+      const [gameState, setGameState] = useState('start');
+      const [charactersLoaded, setCharactersLoaded] = useState(false);
+      useEffect(() => {
+        charactersReady.then(() => setCharactersLoaded(true));
+      }, []); 
       const [currentQIndex, setCurrentQIndex] = useState(0);
       const [questions, setQuestions] = useState([]);
       const [heroHP, setHeroHP] = useState(HERO_MAX_HP);
@@ -648,6 +707,7 @@
           
           <div 
             className="battle-field relative w-full rounded-lg overflow-hidden border-4 border-slate-700 shadow-2xl cursor-crosshair active:cursor-grabbing group bg-slate-900"
+            style={{ '--camera-direction': Math.max(-1, Math.min(1, (100 - heroPos.x) / 310)) }}
             onPointerDown={handleBattlePointerDown}
             onPointerMove={handleBattlePointerMove}
             onPointerUp={clearBattlePointer}
@@ -655,16 +715,9 @@
             onLostPointerCapture={clearBattlePointer}
           >
             {/* 背景層 */}
-            <div className="absolute inset-0 w-full h-full overflow-hidden">
+            <div className="battle-backdrop overflow-hidden">
                 <div className="absolute inset-0 bg-gradient-to-b from-[#1a103c] via-[#2d1b4e] to-[#0f0518] z-0"></div>
                 
-                <img 
-                  src="./background.png" 
-                  alt="Spooky Park Background" 
-                  className="absolute inset-0 w-full h-full object-cover filter brightness-75 contrast-110 grayscale-[20%] opacity-70 z-0"
-                  onError={(e) => { e.target.style.display = 'none'; }}
-                />
-
                  <div className="absolute top-6 right-16 w-16 h-16 bg-yellow-100 rounded-full shadow-[0_0_60px_rgba(253,224,71,0.4)] opacity-80 mix-blend-screen z-0">
                     <div className="absolute top-3 left-3 w-3 h-3 bg-gray-200 rounded-full opacity-30"></div>
                     <div className="absolute bottom-4 right-4 w-4 h-4 bg-gray-200 rounded-full opacity-30"></div>
@@ -697,38 +750,40 @@
                         className="relative w-full h-full drop-shadow-[0_0_10px_rgba(59,130,246,0.3)] brightness-90 contrast-110"
                         style={{ transform: facingRight ? 'scaleX(1)' : 'scaleX(-1)' }}
                       >
-                        <CharacterImage
-                          src="./hero.png"
-                          fallbackSrc={HERO_FALLBACK}
-                          alt="Hero"
-                          className="hero-sword-body block w-full h-full object-contain"
-                        />
-                        <div
-                          key={swordSwingCount}
-                          className={`absolute inset-0 ${swordSwingCount > 0 ? 'hero-sword-swing' : ''}`}
-                          aria-hidden="true"
-                        >
+                        <div key={swordSwingCount} className={`relative w-full h-full ${swordSwingCount > 0 ? "hero-strike" : ""}`}>
                           <CharacterImage
-                            src="./hero.png"
+                            src="./hero-game.png"
                             fallbackSrc={HERO_FALLBACK}
-                            alt=""
-                            className="hero-sword-blade block w-full h-full object-contain"
+                            alt="Hero"
+                            className="hero-sword-body block w-full h-full object-contain"
                           />
-                        </div>
-                        {swordSwingCount > 0 && (
-                          <div key={`effects-${swordSwingCount}`} className="sword-effects" aria-hidden="true">
-                            <div className="sword-trail"></div>
-                            <div className="sword-trail sword-trail-inner"></div>
-                            <div className="sword-flash"></div>
-                            {SWORD_SPARK_ANGLES.map((angle, index) => (
-                              <i key={angle} className="sword-spark" style={{
-                                '--spark-angle': `${angle}deg`,
-                                '--spark-distance': `${22 + (index % 3) * 9}px`,
-                                '--spark-delay': `${175 + (index % 3) * 16}ms`
-                              }} />
-                            ))}
+                          <div
+                            className={`absolute inset-0 ${swordSwingCount > 0 ? 'hero-sword-swing' : ''}`}
+                            aria-hidden="true"
+                          >
+                            <CharacterImage
+                              src="./hero-game.png"
+                              fallbackSrc={HERO_FALLBACK}
+                              alt=""
+                              className="hero-sword-blade block w-full h-full object-contain"
+                            />
                           </div>
-                        )}
+                          {swordSwingCount > 0 && (
+                            <div key={`effects-${swordSwingCount}`} className="sword-effects" aria-hidden="true">
+                              <div className="sword-trail"></div>
+                              <div className="sword-trail sword-trail-inner"></div>
+                              <div className="sword-flash"></div>
+                              <div className="sword-shockwave"></div>
+                              {SWORD_SPARK_ANGLES.map((angle, index) => (
+                                <i key={angle} className="sword-spark" style={{
+                                  '--spark-angle': `${angle}deg`,
+                                  '--spark-distance': `${22 + (index % 3) * 9}px`,
+                                  '--spark-delay': `${175 + (index % 3) * 16}ms`
+                                }} />
+                              ))}
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -750,7 +805,7 @@
                      <div className="absolute bottom-6 w-2/3 h-10 bg-red-900/20 blur-xl rounded-full"></div>
                     <div className="w-full h-full animate-idle">
                       <CharacterImage 
-                          src="./devil.png" 
+                          src="./devil-game.png" 
                           fallbackSrc={DEMON_FALLBACK}
                           alt="Demon"
                           className="relative w-full h-full object-contain drop-shadow-[0_0_15px_rgba(239,68,68,0.2)] brightness-90 contrast-110"
@@ -806,7 +861,7 @@
             <div className="flex justify-between items-center gap-2 mb-2 sm:mb-4 border-b border-slate-600 pb-2">
               <span className="text-gray-400 font-semibold">題目 {currentQIndex + 1} / {questions.length}</span>
               <span className="bg-blue-900 text-blue-200 text-xs px-2 py-1 rounded-full font-bold border border-blue-700">
-                英翻中
+                中翻英
               </span>
             </div>
             
@@ -814,14 +869,14 @@
               {q.q}
             </h2>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-2 sm:gap-3">
+            <div className="grid grid-cols-2 gap-2 sm:gap-3">
               {shuffledOptions.map((opt, idx) => (
                 <button
                   key={idx}
                   disabled={feedback !== null || selectedAns !== null}
                   onClick={() => handleAnswer(opt)}
                   className={`
-                    px-3 py-2.5 sm:p-4 rounded-lg text-base sm:text-lg font-semibold transition-all transform hover:scale-105 active:scale-95
+                    min-h-12 break-words px-2 py-2.5 sm:p-4 rounded-lg text-sm sm:text-lg font-semibold transition-all transform hover:scale-105 active:scale-95
                     ${feedback === null 
                       ? 'bg-slate-700 hover:bg-slate-600 text-gray-200 border-2 border-slate-600 hover:border-blue-500' 
                       : (feedback === 'correct' && opt === q.a)
@@ -865,16 +920,17 @@
               </div>
               <h2 className="text-2xl font-bold mb-4 text-white">任務說明</h2>
               <p className="text-gray-300 mb-6 leading-relaxed text-left">
-                1. <strong>答題攻擊</strong>：選出英文單字或片語的中文意思來攻擊惡魔。<br/>
+                1. <strong>答題攻擊</strong>：依照中文提示，從四個英文選項選出正確答案。<br/>
                 2. <strong>移動躲避</strong>：使用 <kbd className="bg-slate-600 text-white px-1 rounded border border-slate-500">WASD</kbd> 或 <kbd className="bg-slate-600 text-white px-1 rounded border border-slate-500">方向鍵</kbd> 移動。<br/>
                 3. <strong>小心碰撞</strong>：英雄只能在地面以上移動，被火球擊中或<span className="text-red-400">碰到惡魔</span>都會受傷！<br/>
                 4. <strong>勝利條件</strong>：完成所有 {QUESTION_DATA.length} 題並存活。
               </p>
               <button 
                 onClick={startGame}
+                disabled={!charactersLoaded}
                 className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-lg text-lg shadow-[0_0_20px_rgba(37,99,235,0.4)] transition-transform transform hover:scale-105 flex items-center justify-center border border-blue-500"
               >
-                <Play className="w-5 h-5 mr-2" /> 開始戰鬥
+                <Play className="w-5 h-5 mr-2" /> {charactersLoaded ? '開始戰鬥' : '載入角色中…'}
               </button>
             </div>
           )}
