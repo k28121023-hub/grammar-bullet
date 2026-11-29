@@ -371,6 +371,49 @@
     @media (prefers-reduced-motion: reduce) {
       .battle-pickup, .dragon-wave { animation: none; }
     }
+    .demon-black-flame::before {
+      width: 78px;
+      height: 8px;
+      background: linear-gradient(90deg, #f0abfc, #4c1d95 38%, transparent);
+      filter: drop-shadow(0 0 7px #a855f7);
+    }
+    .black-flame-projectile {
+      width: 38px;
+      height: 38px;
+      border-radius: 50% 42% 55% 45%;
+      border: 2px solid #e9a8ff;
+      background: radial-gradient(ellipse at 38% 50%, #090311 15%, #170526 47%, #7e22ce 76%, #f0abfc);
+      box-shadow: 0 0 14px #a855f7, inset 0 0 8px #0a0014;
+    }
+    .black-flame-aura {
+      position: absolute;
+      pointer-events: none;
+      z-index: 27;
+      width: clamp(64px, 19vw, 120px);
+      height: clamp(62px, 20vw, 125px);
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      background: radial-gradient(ellipse at 50% 76%, #090314b3, #7e22ce52 44%, transparent 72%);
+      filter: drop-shadow(0 1px 8px #a855f7);
+    }
+    .black-flame-aura i {
+      position: absolute;
+      bottom: 12%;
+      width: 37%;
+      height: 58%;
+      background: linear-gradient(120deg, #dc9bfd, #6b21a8 36%, #0c0215 66%);
+      clip-path: polygon(60% 0, 74% 36%, 96% 62%, 85% 92%, 45% 100%, 5% 85%, 16% 60%, 34% 47%);
+      animation: black-flame-flicker 250ms ease-in-out infinite alternate;
+    }
+    .black-flame-aura i:nth-child(1) { left: 2%; }
+    .black-flame-aura i:nth-child(2) { left: 32%; bottom: 4%; animation-delay: -170ms; }
+    .black-flame-aura i:nth-child(3) { right: 0; animation-delay: -90ms; }
+    @keyframes black-flame-flicker {
+      to { transform: translateY(-7px) scale(.78, 1.2); opacity: .73; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .black-flame-aura i { animation: none; }
+    }
   </style>
 </head>
 <body class="bg-slate-900">
@@ -485,6 +528,8 @@
     const HEAL_INTERVAL = 10000;
     const HEAL_AMOUNT = 25;
     const DRAGON_WAVE_DAMAGE = 20;
+    const BLACK_FLAME_DURATION = 2000;
+    const BLACK_FLAME_DAMAGE = 25;
     const PICKUP_RADIUS = 56;
     const DEMON_SPEED = 5.5;
     const CONTACT_RADIUS = 64;
@@ -514,6 +559,8 @@
       const [pickups, setPickups] = useState([]);
       const [hasDragonSword, setHasDragonSword] = useState(false);
       const [healPulse, setHealPulse] = useState(0);
+      const [blackFlameAttached, setBlackFlameAttached] = useState(false);
+      const blackFlameUntilRef = useRef(null);
       const pickupsRef = useRef([]);
       const nextHealRef = useRef(null);
       const nextDragonRef = useRef(null);
@@ -693,6 +740,11 @@
           let demonDamage = 0;
           let healing = 0;
           let heroDamage = 0;
+          if (blackFlameUntilRef.current !== null && timestamp >= blackFlameUntilRef.current) {
+            blackFlameUntilRef.current = null;
+            setBlackFlameAttached(false);
+            heroDamage += BLACK_FLAME_DAMAGE;
+          }
 
           for (const projectile of projectilesRef.current) {
             let { x, y } = projectile;
@@ -732,7 +784,14 @@
                 ? Math.max(0, Math.min(1, ((nextHeroPos.x - x) * stepX + (nextHeroPos.y - y) * stepY) / lengthSquared))
                 : 0;
               if (Math.hypot(nextHeroPos.x - (x + stepX * fraction), nextHeroPos.y - (y + stepY * fraction)) < 40) {
-                heroDamage += 10;
+                if (projectile.variant === 'black-flame') {
+                  if (blackFlameUntilRef.current === null) {
+                    blackFlameUntilRef.current = timestamp + BLACK_FLAME_DURATION;
+                    setBlackFlameAttached(true);
+                  }
+                } else {
+                  heroDamage += 10;
+                }
                 continue;
               }
               x += stepX;
@@ -757,8 +816,9 @@
             const dy = nextHeroPos.y - nextDemonPos.y;
             const direction = dx < 0 ? -1 : 1;
             const distance = Math.hypot(dx, dy) || 1;
-            const variant = Math.random() > .6 ? 'lightning' : 'normal';
-            const speed = variant === 'lightning' ? 23 : 17;
+            const roll = Math.random();
+            const variant = roll < .23 ? 'black-flame' : roll > .64 ? 'lightning' : 'normal';
+            const speed = variant === 'black-flame' ? 26 : variant === 'lightning' ? 23 : 17;
             nextProjectiles.push({
               id: Date.now() + Math.random(),
               type: 'demon',
@@ -841,6 +901,8 @@
         setPickups([]);
         setHasDragonSword(false);
         setHealPulse(0);
+        setBlackFlameAttached(false);
+        blackFlameUntilRef.current = null;
         nextHealRef.current = null;
         nextDragonRef.current = null;
         heroHurtUntil.current = 0;
@@ -873,6 +935,10 @@
         const angle = Math.atan2(screenDy, screenDx) * 180 / Math.PI;
         setStrikeAim({ direction, angle });
         setSwordSwingCount(count => count + 1);
+        if (hasDragonSword) {
+          setHasDragonSword(false);
+          nextDragonRef.current = performance.now() + 12000 + Math.random() * 7000;
+        }
         const nextProjectiles = [...projectilesRef.current, {
           id: Date.now() + Math.random(),
           type: 'hero',
@@ -975,7 +1041,7 @@
         <div className="w-full mb-8 sm:mb-10">
           <div className="flex justify-between text-xs text-gray-400 px-2 mb-1">
             <div className="flex items-center"><Move className="w-3 h-3 mr-1"/> 按住左右兩側持續移動，也可用方向鍵</div>
-            <div>{hasDragonSword ? '龍劍已裝備' : '小心惡魔的衝撞與火球！'}</div>
+            <div>{hasDragonSword ? '龍劍光波已就緒' : '小心惡魔的衝撞與火球！'}</div>
           </div>
           
           <div 
@@ -1122,6 +1188,12 @@
                   )}
                 </div>
               ))}
+              {blackFlameAttached && (
+                <div className="black-flame-aura" style={battlePosition(heroPos, cameraX)}
+                  role="img" aria-label="黑焰附著">
+                  <i></i><i></i><i></i>
+                </div>
+              )}
               {healPulse > 0 && (
                 <div key={healPulse} className="demon-combat-effect hero-heal-pulse" style={battlePosition(heroPos, cameraX)}
                   onAnimationEnd={() => setHealPulse(0)} aria-hidden="true">+{HEAL_AMOUNT} HP</div>
@@ -1144,8 +1216,10 @@
                       <div className="relative w-8 h-8 bg-gradient-to-r from-cyan-400 to-blue-600 rounded-full shadow-[0_0_20px_5px_rgba(34,211,238,0.5)] border-2 border-white/80"></div>
                     </div>
                   ) : (
-                    <div className="demon-shot" style={{ transform: `rotate(${Math.atan2(p.vy, Math.abs(p.vx)) * 180 / Math.PI * p.direction}deg) scaleX(${-p.direction})` }}>
-                    {p.variant === 'lightning' ? (
+                    <div className={p.variant === 'black-flame' ? 'demon-shot demon-black-flame' : 'demon-shot'} style={{ transform: `rotate(${Math.atan2(p.vy, Math.abs(p.vx)) * 180 / Math.PI * p.direction}deg) scaleX(${-p.direction})` }}>
+                    {p.variant === 'black-flame' ? (
+                      <div className="black-flame-projectile" aria-hidden="true"></div>
+                    ) : p.variant === 'lightning' ? (
                       <div className="relative mix-blend-screen">
                         <svg width="60" height="30" viewBox="0 0 60 30" className="filter drop-shadow-[0_0_10px_rgba(234,179,8,0.8)]">
                           <path d="M60 10 L40 0 L45 12 L0 15 L20 30 L15 18 Z" fill="#FACC15" stroke="#FEF08A" strokeWidth="2" />
