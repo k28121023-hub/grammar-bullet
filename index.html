@@ -91,10 +91,10 @@
     }
     @keyframes hero-sword-swing {
       0%, 100% { transform: rotate(0); }
-      29% { transform: rotate(-78deg) scaleX(.92); animation-timing-function: cubic-bezier(.75, .03, .98, .34); }
-      44% { transform: rotate(68deg) scaleX(1.23); animation-timing-function: ease-out; }
-      60% { transform: rotate(51deg); }
-      75% { transform: rotate(35deg); }
+      29% { transform: rotate(calc(var(--strike-angle) - 62deg)) scaleX(.92); animation-timing-function: cubic-bezier(.75, .03, .98, .34); }
+      44% { transform: rotate(calc(var(--strike-angle) + 14deg)) scaleX(1.23); animation-timing-function: ease-out; }
+      60% { transform: rotate(calc(var(--strike-angle) + 44deg)); }
+      75% { transform: rotate(calc(var(--strike-angle) + 25deg)); }
     }
 
     /* 走路動畫 */
@@ -121,13 +121,25 @@
     .battle-field {
       height: 360px;
       touch-action: none;
-      --camera-range: 30px;
-      --parallax-range: 17px;
+      --camera-range: 135px;
+      --parallax-range: 105px;
     }
     .battle-backdrop {
       position: absolute;
-      inset: 0 -22px;
+      inset: 0 -110px;
       transform: translateX(calc(var(--camera-direction) * var(--parallax-range)));
+    }
+    .battle-ridge {
+      position: absolute;
+      inset: 35% 0 0;
+      background: linear-gradient(#30234f, #110a22 80%);
+      clip-path: polygon(0 47%, 8% 21%, 15% 50%, 25% 4%, 33% 37%, 44% 55%, 54% 26%, 60% 42%, 68% 5%, 76% 40%, 85% 16%, 93% 42%, 100% 19%, 100% 100%, 0 100%);
+    }
+    .battle-ground {
+      position: absolute;
+      inset: 73% 0 0;
+      background: repeating-linear-gradient(112deg, transparent 0 41px, #937aaf66 42px 44px, transparent 45px 87px), linear-gradient(#39294b, #130d21);
+      border-top: 2px solid #77548399;
     }
     .battle-coordinates {
       position: absolute;
@@ -139,8 +151,8 @@
     @media (max-width: 639px) {
       .battle-field {
         height: clamp(310px, 53svh, 470px);
-        --camera-range: 16px;
-        --parallax-range: 8px;
+        --camera-range: 42px;
+        --parallax-range: 64px;
       }
       .battle-coordinates { inset: 38px 63px 36px; }
       .battle-sprite {
@@ -159,7 +171,13 @@
       44% { transform: translateX(14%) rotate(9deg) scale(1.08, .95); }
       60% { transform: translateX(9%) rotate(5deg); }
     }
-    .sword-effects { position: absolute; inset: 0; z-index: 2; }
+    .sword-effects {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      transform-origin: 58.5% 53%;
+      transform: rotate(var(--strike-angle));
+    }
     .sword-shockwave {
       position: absolute;
       left: 88%;
@@ -355,6 +373,7 @@
       const [projectiles, setProjectiles] = useState([]); 
       const [feedback, setFeedback] = useState(null);
       const [swordSwingCount, setSwordSwingCount] = useState(0);
+      const [strikeAim, setStrikeAim] = useState(null);
       const [shuffledOptions, setShuffledOptions] = useState([]);
       const [selectedAns, setSelectedAns] = useState(null); // 新增：記錄玩家選擇的答案
 
@@ -585,6 +604,7 @@
         setCurrentQIndex(0);
         setProjectiles([]);
         setSwordSwingCount(0);
+        setStrikeAim(null);
         movePointerRef.current = null;
         setFeedback(null);
         setSelectedAns(null); // 重置選擇
@@ -599,6 +619,14 @@
       };
 
       const spawnHeroProjectile = () => {
+        const dx = demonPos.x - heroPos.x;
+        const dy = demonPos.y - heroPos.y;
+        const direction = dx >= 0 ? 1 : -1;
+        const arena = battleCoordinatesRef.current.getBoundingClientRect();
+        const screenDx = Math.abs(dx) * arena.width / GAME_WIDTH;
+        const screenDy = dy * arena.height / GAME_HEIGHT;
+        const angle = Math.atan2(screenDy, screenDx) * 180 / Math.PI;
+        setStrikeAim({ direction, angle });
         setSwordSwingCount(count => count + 1);
         setProjectiles(prev => [
           ...prev,
@@ -606,7 +634,7 @@
             id: Date.now() + Math.random(),
             type: 'hero',
             variant: 'normal',
-            x: heroPos.x + 40,
+            x: heroPos.x + 40 * direction,
             y: heroPos.y,
             hit: false
           }
@@ -707,7 +735,7 @@
           
           <div 
             className="battle-field relative w-full rounded-lg overflow-hidden border-4 border-slate-700 shadow-2xl cursor-crosshair active:cursor-grabbing group bg-slate-900"
-            style={{ '--camera-direction': Math.max(-1, Math.min(1, (100 - heroPos.x) / 310)) }}
+            style={{ '--camera-direction': Math.max(-1, Math.min(.18, (100 - heroPos.x) / 235)) }}
             onPointerDown={handleBattlePointerDown}
             onPointerMove={handleBattlePointerMove}
             onPointerUp={clearBattlePointer}
@@ -718,11 +746,13 @@
             <div className="battle-backdrop overflow-hidden">
                 <div className="absolute inset-0 bg-gradient-to-b from-[#1a103c] via-[#2d1b4e] to-[#0f0518] z-0"></div>
                 
-                 <div className="absolute top-6 right-16 w-16 h-16 bg-yellow-100 rounded-full shadow-[0_0_60px_rgba(253,224,71,0.4)] opacity-80 mix-blend-screen z-0">
+                 <div className="absolute top-6 right-[27%] w-16 h-16 bg-yellow-100 rounded-full shadow-[0_0_60px_rgba(253,224,71,0.4)] opacity-80 mix-blend-screen z-0">
                     <div className="absolute top-3 left-3 w-3 h-3 bg-gray-200 rounded-full opacity-30"></div>
                     <div className="absolute bottom-4 right-4 w-4 h-4 bg-gray-200 rounded-full opacity-30"></div>
                   </div>
 
+                <div className="battle-ridge"></div>
+                <div className="battle-ground"></div>
                 <Bat className="animate-bat z-30" style={{ top: '10%', animationDelay: '0s', animationDuration: '9s' }} />
                 <Bat className="animate-bat z-30" style={{ top: '25%', animationDelay: '2s', animationDuration: '11s' }} />
                 <Bat className="animate-bat z-30" style={{ top: '15%', animationDelay: '5s', animationDuration: '10s' }} />
@@ -748,7 +778,10 @@
                     <div className={`w-full h-full ${isMoving ? 'animate-walk' : 'animate-idle'} transition-transform duration-150`}>
                       <div
                         className="relative w-full h-full drop-shadow-[0_0_10px_rgba(59,130,246,0.3)] brightness-90 contrast-110"
-                        style={{ transform: facingRight ? 'scaleX(1)' : 'scaleX(-1)' }}
+                        style={{
+                          transform: `scaleX(${strikeAim?.direction ?? (facingRight ? 1 : -1)})`,
+                          '--strike-angle': `${strikeAim?.angle ?? 0}deg`
+                        }}
                       >
                         <div key={swordSwingCount} className={`relative w-full h-full ${swordSwingCount > 0 ? "hero-strike" : ""}`}>
                           <CharacterImage
@@ -759,6 +792,7 @@
                           />
                           <div
                             className={`absolute inset-0 ${swordSwingCount > 0 ? 'hero-sword-swing' : ''}`}
+                            onAnimationEnd={() => setStrikeAim(null)}
                             aria-hidden="true"
                           >
                             <CharacterImage
