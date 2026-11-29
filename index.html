@@ -118,42 +118,28 @@
       animation: idle-float 2s infinite ease-in-out;
     }
 
-    .battle-field {
-      height: 360px;
-      touch-action: none;
-      --camera-range: 135px;
-      --parallax-range: 105px;
-    }
-    .battle-backdrop {
-      position: absolute;
-      inset: 0 -110px;
-      transform: translateX(calc(var(--camera-direction) * var(--parallax-range)));
-    }
+    .battle-field { height: 360px; touch-action: none; }
+    .battle-backdrop { position: absolute; inset: 0; }
     .battle-ridge {
       position: absolute;
-      inset: 35% 0 0;
-      background: linear-gradient(#30234f, #110a22 80%);
-      clip-path: polygon(0 47%, 8% 21%, 15% 50%, 25% 4%, 33% 37%, 44% 55%, 54% 26%, 60% 42%, 68% 5%, 76% 40%, 85% 16%, 93% 42%, 100% 19%, 100% 100%, 0 100%);
+      inset: 33% 0 26%;
+      background-image: conic-gradient(from 150deg at 50% 0%, #30234f 0deg 60deg, transparent 60deg);
+      background-size: 320px 100%;
+      background-position: var(--ridge-scroll) bottom;
     }
     .battle-ground {
       position: absolute;
       inset: 73% 0 0;
-      background: repeating-linear-gradient(112deg, transparent 0 41px, #937aaf66 42px 44px, transparent 45px 87px), linear-gradient(#39294b, #130d21);
+      background-image: linear-gradient(112deg, transparent 0 40%, #937aaf80 41% 43%, transparent 44%), linear-gradient(#39294b, #130d21);
+      background-size: 144px 100%, 100% 100%;
+      background-position: var(--ground-scroll) 0, 0 0;
       border-top: 2px solid #77548399;
     }
-    .battle-coordinates {
-      position: absolute;
-      inset: 0;
-      transform: translateX(calc(var(--camera-direction) * var(--camera-range)));
-    }
+    .battle-coordinates { position: absolute; inset: 0; }
     .battle-sprite { width: 192px; height: 192px; }
 
     @media (max-width: 639px) {
-      .battle-field {
-        height: clamp(310px, 53svh, 470px);
-        --camera-range: 42px;
-        --parallax-range: 64px;
-      }
+      .battle-field { height: clamp(310px, 53svh, 470px); }
       .battle-coordinates { inset: 38px 63px 36px; }
       .battle-sprite {
         width: clamp(112px, 35vw, 170px);
@@ -352,9 +338,12 @@
     const DEMON_MAX_HP = 100;
     const GAME_WIDTH = 800;
     const GAME_HEIGHT = 300;
+    const HERO_SCREEN_X = 360;
+    const HERO_START_X = 0;
+    const DEMON_START_X = 265;
     const SWORD_SPARK_ANGLES = [-66, -47, -30, -14, 3, 19, 37, 58];
-    const battlePosition = ({ x, y }) => ({
-      left: `${x / GAME_WIDTH * 100}%`,
+    const battlePosition = ({ x, y }, cameraX) => ({
+      left: `${(x - cameraX) / GAME_WIDTH * 100}%`,
       top: `${y / GAME_HEIGHT * 100}%`
     });
     const DEMON_ATTACK_INTERVAL = 2000; 
@@ -377,16 +366,16 @@
       const [shuffledOptions, setShuffledOptions] = useState([]);
       const [selectedAns, setSelectedAns] = useState(null); // 新增：記錄玩家選擇的答案
 
-      const [heroPos, setHeroPos] = useState({ x: 100, y: HERO_GROUND_Y });
-      const [demonPos, setDemonPos] = useState({ x: 700, y: 150 });
+      const [heroPos, setHeroPos] = useState({ x: HERO_START_X, y: HERO_GROUND_Y });
+      const [demonPos, setDemonPos] = useState({ x: DEMON_START_X, y: 150 });
       
       const [isMoving, setIsMoving] = useState(false);
       const [facingRight, setFacingRight] = useState(true);
 
       const battleCoordinatesRef = useRef(null);
       const movePointerRef = useRef(null);
-      const heroTarget = useRef({ x: 100, y: HERO_GROUND_Y });
-      const demonTarget = useRef({ x: 700, y: 150 });
+      const heroTarget = useRef({ x: HERO_START_X, y: HERO_GROUND_Y });
+      const demonTarget = useRef({ x: DEMON_START_X, y: 150 });
       const keysPressed = useRef({});
       
       const gameLoopRef = useRef();
@@ -394,7 +383,8 @@
       const lastBodyDamageRef = useRef(0); 
 
       useEffect(() => {
-        const handleKeyDown = (e) => { 
+        const handleKeyDown = (e) => {
+          if (battleCoordinatesRef.current && e.key?.startsWith("Arrow")) e.preventDefault(); 
           if(e.key) {
             keysPressed.current[e.key.toLowerCase()] = true; 
             keysPressed.current[e.key] = true; 
@@ -422,16 +412,6 @@
         }
       }, [currentQIndex, gameState, questions]);
 
-      const getRandomTarget = (role) => {
-        if (role === 'demon') {
-          return {
-            x: 450 + Math.random() * 300,
-            y: 50 + Math.random() * 200
-          };
-        }
-        return { x: 0, y: 0 };
-      };
-
       const moveTowards = (current, target, speed) => {
         const dx = target.x - current.x;
         const dy = target.y - current.y;
@@ -452,11 +432,6 @@
         const loop = (timestamp) => {
           if (!lastDemonAttackRef.current) lastDemonAttackRef.current = timestamp;
 
-          // **優先計算惡魔移動**
-          const dDist = Math.sqrt(Math.pow(demonTarget.current.x - demonPos.x, 2) + Math.pow(demonTarget.current.y - demonPos.y, 2));
-          if (dDist < 10) demonTarget.current = getRandomTarget('demon');
-          const nextDemonPos = moveTowards(demonPos, demonTarget.current, 2.5);
-
           // 1. 角色移動
           let heroDx = 0;
           let heroDy = 0;
@@ -466,6 +441,11 @@
           if (keysPressed.current['arrowdown'] || keysPressed.current['s']) heroDy += heroSpeed;
           if (keysPressed.current['arrowleft'] || keysPressed.current['a']) heroDx -= heroSpeed;
           if (keysPressed.current['arrowright'] || keysPressed.current['d']) heroDx += heroSpeed;
+
+          const pointer = movePointerRef.current;
+          if (pointer && (pointer.dragging || timestamp - pointer.startedAt >= 160)) {
+            heroTarget.current = { x: heroPos.x + pointer.offsetX, y: pointer.y };
+          }
 
           let nextHeroPos = { ...heroPos };
           let currentlyMoving = false;
@@ -502,11 +482,22 @@
           if (currentlyMoving !== isMoving) setIsMoving(currentlyMoving);
           if (newFacingRight !== facingRight) setFacingRight(newFacingRight);
 
-          // **邊界限制 (放寬一點以允許碰撞)**: 
-          // 限制 X 軸不能超過惡魔前方 (保留 60 像素緩衝，足夠接近以觸發碰撞)
-          const maxHeroX = Math.min(GAME_WIDTH - 30, nextDemonPos.x - 60);
-          nextHeroPos.x = Math.max(30, Math.min(maxHeroX, nextHeroPos.x));
-          nextHeroPos.y = Math.max(50, Math.min(HERO_GROUND_Y, nextHeroPos.y)); 
+          nextHeroPos.y = Math.max(50, Math.min(HERO_GROUND_Y, nextHeroPos.y));
+
+          // 惡魔在英雄附近巡邏，拉開距離時會追上鏡頭。
+          const demonOffset = demonPos.x - nextHeroPos.x;
+          const demonSide = demonOffset < 0 ? -1 : 1;
+          const demonDistance = Math.abs(demonOffset);
+          const targetDistance = Math.hypot(demonTarget.current.x - demonPos.x, demonTarget.current.y - demonPos.y);
+          if (demonDistance > 310) {
+            demonTarget.current = { x: nextHeroPos.x + demonSide * 250, y: demonTarget.current.y };
+          } else if (targetDistance < 10 || Math.abs(demonTarget.current.x - nextHeroPos.x) > 310) {
+            demonTarget.current = {
+              x: nextHeroPos.x + demonSide * (125 + Math.random() * 165),
+              y: 60 + Math.random() * 155
+            };
+          }
+          const nextDemonPos = moveTowards(demonPos, demonTarget.current, demonDistance > 310 ? 6 : 2.5);
 
           // 3. 更新位置
           setHeroPos(nextHeroPos);
@@ -528,6 +519,7 @@
           if (timestamp - lastDemonAttackRef.current > DEMON_ATTACK_INTERVAL) {
             const isLightning = Math.random() > 0.6; 
             const variant = isLightning ? 'lightning' : 'normal';
+            const direction = nextHeroPos.x < nextDemonPos.x ? -1 : 1;
             
             setProjectiles(prev => [
               ...prev,
@@ -535,7 +527,8 @@
                 id: Date.now() + Math.random(),
                 type: 'demon',
                 variant,
-                x: nextDemonPos.x - 40,
+                x: nextDemonPos.x + direction * 40,
+                direction,
                 y: nextDemonPos.y,
                 hit: false
               }
@@ -560,10 +553,10 @@
                   newY += (dy / dist) * speed;
                 }
               } else {
-                if (p.variant === 'lightning') { newX -= 12; } else { newX -= 8; }
+                newX += p.direction * (p.variant === 'lightning' ? 12 : 8);
               }
 
-              if (newX < -50 || newX > GAME_WIDTH + 50) return;
+              if (Math.abs(newX - nextHeroPos.x) > GAME_WIDTH) return;
 
               let hit = false;
               
@@ -608,12 +601,12 @@
         movePointerRef.current = null;
         setFeedback(null);
         setSelectedAns(null); // 重置選擇
-        setHeroPos({ x: 100, y: HERO_GROUND_Y });
-        setDemonPos({ x: 700, y: 150 });
+        setHeroPos({ x: HERO_START_X, y: HERO_GROUND_Y });
+        setDemonPos({ x: DEMON_START_X, y: 150 });
         setIsMoving(false);
         setFacingRight(true);
-        heroTarget.current = { x: 100, y: HERO_GROUND_Y };
-        demonTarget.current = { x: 700, y: 150 };
+        heroTarget.current = { x: HERO_START_X, y: HERO_GROUND_Y };
+        demonTarget.current = { x: DEMON_START_X, y: 150 };
         lastDemonAttackRef.current = 0;
         lastBodyDamageRef.current = 0;
       };
@@ -672,30 +665,40 @@
         }
       };
 
-      const moveHeroToPointer = (e) => {
+      const updateMovePointer = (e) => {
         const rect = battleCoordinatesRef.current.getBoundingClientRect();
-        const x = (e.clientX - rect.left) / rect.width * GAME_WIDTH;
+        const screenX = (e.clientX - rect.left) / rect.width * GAME_WIDTH;
         const y = (e.clientY - rect.top) / rect.height * GAME_HEIGHT;
-        heroTarget.current = {
-          x: Math.max(30, Math.min(GAME_WIDTH - 30, x)),
-          y: Math.max(50, Math.min(HERO_GROUND_Y, y))
-        };
+        const pointer = movePointerRef.current;
+        const offsetX = Math.max(-GAME_WIDTH, Math.min(GAME_WIDTH, screenX - HERO_SCREEN_X));
+        pointer.offsetX = Math.abs(offsetX) < 20 ? 0 : offsetX;
+        pointer.y = Math.max(50, Math.min(HERO_GROUND_Y, y));
+        heroTarget.current = { x: heroPos.x + pointer.offsetX, y: pointer.y };
       };
 
       const handleBattlePointerDown = (e) => {
-        if (gameState !== 'playing' || e.button !== 0 || movePointerRef.current !== null) return;
-        movePointerRef.current = e.pointerId;
+        if (gameState !== 'playing' || e.button !== 0 || movePointerRef.current) return;
+        movePointerRef.current = { id: e.pointerId, startedAt: performance.now(), dragging: false };
         e.currentTarget.setPointerCapture(e.pointerId);
-        moveHeroToPointer(e);
+        updateMovePointer(e);
       };
 
       const handleBattlePointerMove = (e) => {
-        if (movePointerRef.current === e.pointerId) moveHeroToPointer(e);
+        if (movePointerRef.current?.id !== e.pointerId) return;
+        movePointerRef.current.dragging = true;
+        updateMovePointer(e);
       };
 
       const clearBattlePointer = (e) => {
-        if (movePointerRef.current === e.pointerId) movePointerRef.current = null;
+        const pointer = movePointerRef.current;
+        if (pointer?.id !== e.pointerId) return;
+        if (pointer.dragging || performance.now() - pointer.startedAt >= 160 || e.type === 'pointercancel') {
+          heroTarget.current = heroPos;
+        }
+        movePointerRef.current = null;
       };
+
+      const cameraX = heroPos.x - HERO_SCREEN_X;
 
       // --- UI ---
       const renderStatus = () => (
@@ -729,13 +732,16 @@
       const renderBattleArea = () => (
         <div className="w-full mb-8 sm:mb-10">
           <div className="flex justify-between text-xs text-gray-400 px-2 mb-1">
-            <div className="flex items-center"><Move className="w-3 h-3 mr-1"/> 點按或拖曳移動，也可用方向鍵</div>
+            <div className="flex items-center"><Move className="w-3 h-3 mr-1"/> 按住左右兩側持續移動，也可用方向鍵</div>
             <div>小心惡魔的衝撞與火球！</div>
           </div>
           
           <div 
             className="battle-field relative w-full rounded-lg overflow-hidden border-4 border-slate-700 shadow-2xl cursor-crosshair active:cursor-grabbing group bg-slate-900"
-            style={{ '--camera-direction': Math.max(-1, Math.min(.18, (100 - heroPos.x) / 235)) }}
+            style={{
+              '--ridge-scroll': `${-(heroPos.x * .24 % 320)}px`,
+              '--ground-scroll': `${-(heroPos.x * .57 % 144)}px`
+            }}
             onPointerDown={handleBattlePointerDown}
             onPointerMove={handleBattlePointerMove}
             onPointerUp={clearBattlePointer}
@@ -767,7 +773,7 @@
               <div 
                 className={`absolute flex flex-col items-center z-20 pointer-events-none transition-transform duration-75`}
                 style={{ 
-                  ...battlePosition(heroPos),
+                  ...battlePosition(heroPos, cameraX),
                   transform: `translate(-50%, -50%) scale(${feedback === 'wrong' ? 1.2 : 1})`
                 }}
               >
@@ -829,7 +835,7 @@
               <div 
                 className="absolute flex flex-col items-center z-20 pointer-events-none transition-transform duration-100 ease-linear"
                 style={{ 
-                  ...battlePosition(demonPos),
+                  ...battlePosition(demonPos, cameraX),
                   transform: `translate(-50%, -50%) scale(${feedback === 'correct' ? 0.9 : 1})`
                 }}
               >
@@ -856,7 +862,7 @@
                   key={p.id}
                   className="absolute flex items-center justify-center pointer-events-none z-30"
                   style={{ 
-                    ...battlePosition(p),
+                    ...battlePosition(p, cameraX),
                     transform: 'translate(-50%, -50%)'
                   }}
                 >
