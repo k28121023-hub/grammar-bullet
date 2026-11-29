@@ -372,44 +372,53 @@
       .battle-pickup, .dragon-wave { animation: none; }
     }
     .demon-black-flame::before {
-      width: 78px;
-      height: 8px;
-      background: linear-gradient(90deg, #f0abfc, #4c1d95 38%, transparent);
-      filter: drop-shadow(0 0 7px #a855f7);
+      width: 90px;
+      height: 24px;
+      background: radial-gradient(ellipse at 20% 50%, #58276bad, #30143b7a 40%, transparent 73%);
+      filter: blur(5px);
     }
     .black-flame-projectile {
-      width: 38px;
-      height: 38px;
-      border-radius: 50% 42% 55% 45%;
-      border: 2px solid #e9a8ff;
-      background: radial-gradient(ellipse at 38% 50%, #090311 15%, #170526 47%, #7e22ce 76%, #f0abfc);
-      box-shadow: 0 0 14px #a855f7, inset 0 0 8px #0a0014;
+      position: relative;
+      width: 46px;
+      height: 40px;
+      border-radius: 50%;
+      background: radial-gradient(ellipse at 42% 48%, #0d0712 12%, #25102be0 40%, #53236399 58%, transparent 76%);
+      filter: blur(1.5px);
+    }
+    .black-flame-projectile::after {
+      content: "";
+      position: absolute;
+      inset: -7px -9px;
+      background: radial-gradient(ellipse at 43% 62%, #5524669e 6%, #34163b70 42%, transparent 72%);
+      transform: rotate(-24deg);
+      filter: blur(2px);
     }
     .black-flame-aura {
       position: absolute;
       pointer-events: none;
       z-index: 27;
-      width: clamp(64px, 19vw, 120px);
-      height: clamp(62px, 20vw, 125px);
+      width: clamp(74px, 22vw, 134px);
+      height: clamp(66px, 21vw, 132px);
       transform: translate(-50%, -50%);
-      border-radius: 50%;
-      background: radial-gradient(ellipse at 50% 76%, #090314b3, #7e22ce52 44%, transparent 72%);
-      filter: drop-shadow(0 1px 8px #a855f7);
+      background: radial-gradient(ellipse at 50% 70%, #22112a82, #53315d38 46%, transparent 71%);
     }
     .black-flame-aura i {
       position: absolute;
-      bottom: 12%;
-      width: 37%;
-      height: 58%;
-      background: linear-gradient(120deg, #dc9bfd, #6b21a8 36%, #0c0215 66%);
-      clip-path: polygon(60% 0, 74% 36%, 96% 62%, 85% 92%, 45% 100%, 5% 85%, 16% 60%, 34% 47%);
-      animation: black-flame-flicker 250ms ease-in-out infinite alternate;
+      bottom: 10%;
+      width: 58%;
+      height: 66%;
+      border-radius: 50%;
+      background: radial-gradient(ellipse at 53% 66%, #13091bdb 6%, #351743aa 37%, #6c467b5e 54%, transparent 72%);
+      filter: blur(3px);
+      animation: black-smoke-drift 950ms ease-out infinite;
     }
-    .black-flame-aura i:nth-child(1) { left: 2%; }
-    .black-flame-aura i:nth-child(2) { left: 32%; bottom: 4%; animation-delay: -170ms; }
-    .black-flame-aura i:nth-child(3) { right: 0; animation-delay: -90ms; }
-    @keyframes black-flame-flicker {
-      to { transform: translateY(-7px) scale(.78, 1.2); opacity: .73; }
+    .black-flame-aura i:nth-child(1) { left: -4%; --smoke-drift: -13px; }
+    .black-flame-aura i:nth-child(2) { left: 24%; bottom: 1%; --smoke-drift: 8px; animation-delay: -570ms; }
+    .black-flame-aura i:nth-child(3) { right: -6%; --smoke-drift: 16px; animation-delay: -320ms; }
+    @keyframes black-smoke-drift {
+      0% { transform: scale(.7); opacity: .42; }
+      34% { opacity: .88; }
+      100% { transform: translate(var(--smoke-drift), -23px) scale(1.35); opacity: 0; }
     }
     @media (prefers-reduced-motion: reduce) {
       .black-flame-aura i { animation: none; }
@@ -525,7 +534,7 @@
       top: `${y / GAME_HEIGHT * 100}%`
     });
     const HERO_SPEED = 13.5;
-    const HEAL_INTERVAL = 10000;
+    const HEAL_INTERVAL = 20000;
     const HEAL_AMOUNT = 25;
     const DRAGON_WAVE_DAMAGE = 20;
     const BLACK_FLAME_DURATION = 2000;
