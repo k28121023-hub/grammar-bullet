@@ -412,7 +412,9 @@
     const HERO_FLOOR_Y = 245;
     const HERO_SHOT_DAMAGE = 10;
     const DEMON_TELEPORT_COOLDOWN = 1300;
-    const DEMON_ATTACK_INTERVAL = 1250; 
+    const DEMON_ATTACK_INTERVAL = 1250;
+    const DEMON_SHOT_RANGE = 1800;
+    const DEMON_SHOT_LIFETIME = 2600; 
     const HERO_GROUND_Y = 220; 
 
     function HeroVsDemonGame() {
@@ -455,6 +457,7 @@
       const lastDemonAttackRef = useRef(0);
       const lastFrameRef = useRef(null);
       const nextDemonAppearanceRef = useRef(0);
+      const demonPatrolCenterRef = useRef(DEMON_START_X);
       const lastBodyDamageRef = useRef(0); 
 
       useEffect(() => {
@@ -506,7 +509,7 @@
 
         const loop = (timestamp) => {
           if (!lastDemonAttackRef.current) lastDemonAttackRef.current = timestamp;
-          if (!nextDemonAppearanceRef.current) nextDemonAppearanceRef.current = timestamp + 3500;
+          if (!nextDemonAppearanceRef.current) nextDemonAppearanceRef.current = timestamp + 6500;
           const elapsed = lastFrameRef.current === null ? 1000 / 60 : timestamp - lastFrameRef.current;
           const frameScale = Math.min(elapsed, 34) / (1000 / 60);
           lastFrameRef.current = timestamp;
@@ -568,25 +571,33 @@
 
           nextHeroPos.y = Math.max(HERO_CEILING_Y, Math.min(HERO_FLOOR_Y, nextHeroPos.y));
 
-          // 惡魔在固定區域內巡邏，隔一段時間或離開畫面後隨機現身。
-          const demonOffset = demonPos.x - nextHeroPos.x;
-          const outOfView = demonOffset < -325 || demonOffset > 395;
+          const demonDistance = Math.abs(demonPos.x - nextHeroPos.x);
           const shotInFlight = projectilesRef.current.some(projectile => projectile.type === 'hero');
-          let nextDemonPos;
-          if (outOfView || (timestamp >= nextDemonAppearanceRef.current && !shotInFlight)) {
-            const direction = Math.random() < .5 ? -1 : 1;
-            nextDemonPos = {
-              x: nextHeroPos.x + direction * (245 + Math.random() * 55),
-              y: 68 + Math.random() * 142
-            };
-            demonTarget.current = nextDemonPos;
-            nextDemonAppearanceRef.current = timestamp + 3000 + Math.random() * 2200;
-            setDemonEffect({ id: timestamp, type: 'appearance', positions: [nextDemonPos] });
-          } else {
+          let nextDemonPos = demonPos;
+
+          if (timestamp >= nextDemonAppearanceRef.current && !shotInFlight) {
+            nextDemonAppearanceRef.current = timestamp + 5000 + Math.random() * 4500;
+            if (demonDistance > 420 && Math.random() < .65) {
+              const direction = Math.random() < .5 ? -1 : 1;
+              nextDemonPos = {
+                x: nextHeroPos.x + direction * (260 + Math.random() * 45),
+                y: 65 + Math.random() * 145
+              };
+              demonPatrolCenterRef.current = nextDemonPos.x;
+              demonTarget.current = nextDemonPos;
+              setDemonEffect({ id: timestamp, type: 'appearance', positions: [nextDemonPos] });
+            }
+          }
+
+          if (nextDemonPos === demonPos) {
             const targetDistance = Math.hypot(demonTarget.current.x - demonPos.x, demonTarget.current.y - demonPos.y);
             if (targetDistance < 10) {
+              const center = demonPatrolCenterRef.current;
+              const offset = (Math.random() - .5) * 300;
+              const targetX = center + offset;
+              const farEdge = center + (center < nextHeroPos.x ? -150 : 150);
               demonTarget.current = {
-                x: demonPos.x + (Math.random() - .5) * 160,
+                x: Math.abs(targetX - nextHeroPos.x) < 150 ? farEdge : targetX,
                 y: 65 + Math.random() * 150
               };
             }
@@ -606,9 +617,10 @@
                   const origin = nextDemonPos;
                   const direction = origin.x < nextHeroPos.x ? 1 : -1;
                   nextDemonPos = {
-                    x: nextHeroPos.x + direction * 220,
+                    x: Math.abs(origin.x - nextHeroPos.x) <= 360 ? nextHeroPos.x + direction * 255 : origin.x - direction * 120,
                     y: origin.y > 138 ? 78 : 195
                   };
+                  demonPatrolCenterRef.current = nextDemonPos.x;
                   demonTarget.current = nextDemonPos;
                   lastTeleportRef.current = timestamp;
                   setDemonEffect({ id: projectile.id, type: 'teleport', positions: [origin, nextDemonPos] });
@@ -624,14 +636,23 @@
                 continue;
               }
             } else {
-              x += projectile.direction * (projectile.variant === 'lightning' ? 23 : 17) * frameScale;
-              const nearestX = Math.max(Math.min(projectile.x, x), Math.min(nextHeroPos.x, Math.max(projectile.x, x)));
-              if (Math.hypot(nextHeroPos.x - nearestX, nextHeroPos.y - y) < 40) {
+              if (timestamp >= projectile.expiresAt) continue;
+              const stepX = projectile.vx * frameScale;
+              const stepY = projectile.vy * frameScale;
+              const lengthSquared = stepX * stepX + stepY * stepY;
+              const fraction = lengthSquared
+                ? Math.max(0, Math.min(1, ((nextHeroPos.x - x) * stepX + (nextHeroPos.y - y) * stepY) / lengthSquared))
+                : 0;
+              if (Math.hypot(nextHeroPos.x - (x + stepX * fraction), nextHeroPos.y - (y + stepY * fraction)) < 40) {
                 heroDamage += 10;
                 continue;
               }
+              x += stepX;
+              y += stepY;
             }
-            if (Math.abs(x - nextHeroPos.x) <= GAME_WIDTH) nextProjectiles.push({ ...projectile, x, y });
+            if (projectile.type === 'demon' || Math.abs(x - nextHeroPos.x) <= GAME_WIDTH) {
+              nextProjectiles.push({ ...projectile, x, y });
+            }
           }
 
           if (Math.hypot(nextHeroPos.x - nextDemonPos.x, nextHeroPos.y - nextDemonPos.y) < CONTACT_RADIUS &&
@@ -642,15 +663,24 @@
           if (heroDamage > 0) heroHurtUntil.current = timestamp + 430;
           setHeroHurt(timestamp < heroHurtUntil.current);
 
-          if (timestamp - lastDemonAttackRef.current > DEMON_ATTACK_INTERVAL) {
-            const direction = nextHeroPos.x < nextDemonPos.x ? -1 : 1;
+          if (timestamp - lastDemonAttackRef.current > DEMON_ATTACK_INTERVAL &&
+              Math.abs(nextHeroPos.x - nextDemonPos.x) <= DEMON_SHOT_RANGE) {
+            const dx = nextHeroPos.x - nextDemonPos.x;
+            const dy = nextHeroPos.y - nextDemonPos.y;
+            const direction = dx < 0 ? -1 : 1;
+            const distance = Math.hypot(dx, dy) || 1;
+            const variant = Math.random() > .6 ? 'lightning' : 'normal';
+            const speed = variant === 'lightning' ? 23 : 17;
             nextProjectiles.push({
               id: Date.now() + Math.random(),
               type: 'demon',
-              variant: Math.random() > .6 ? 'lightning' : 'normal',
-              x: nextDemonPos.x + direction * 40,
+              variant,
+              x: nextDemonPos.x + dx / distance * 40,
+              y: nextDemonPos.y + dy / distance * 40,
+              vx: dx / distance * speed,
+              vy: dy / distance * speed,
               direction,
-              y: nextDemonPos.y
+              expiresAt: timestamp + DEMON_SHOT_LIFETIME
             });
             lastDemonAttackRef.current = timestamp;
           }
@@ -703,6 +733,7 @@
         lastDemonAttackRef.current = 0;
         lastFrameRef.current = null;
         nextDemonAppearanceRef.current = 0;
+        demonPatrolCenterRef.current = DEMON_START_X;
         lastBodyDamageRef.current = 0;
       };
 
@@ -968,7 +999,7 @@
                       <div className="relative w-8 h-8 bg-gradient-to-r from-cyan-400 to-blue-600 rounded-full shadow-[0_0_20px_5px_rgba(34,211,238,0.5)] border-2 border-white/80"></div>
                     </div>
                   ) : (
-                    <div className="demon-shot" style={{ transform: `scaleX(${-p.direction})` }}>
+                    <div className="demon-shot" style={{ transform: `rotate(${Math.atan2(p.vy, Math.abs(p.vx)) * 180 / Math.PI * p.direction}deg) scaleX(${-p.direction})` }}>
                     {p.variant === 'lightning' ? (
                       <div className="relative mix-blend-screen">
                         <svg width="60" height="30" viewBox="0 0 60 30" className="filter drop-shadow-[0_0_10px_rgba(234,179,8,0.8)]">
